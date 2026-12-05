@@ -1,0 +1,18 @@
+# Build output
+_site/
+
+# Agent skills, worktrees and settings that stay on the contributor's machine
+.claude/skills/
+.agents/skills/
+.claude/worktrees/
+.claude/settings.local.json
+
+# Secrets and local files
+.env*
+.DS_Store
+
+# Tool caches
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/

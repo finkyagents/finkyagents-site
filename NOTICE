@@ -1,0 +1,10 @@
+finkyagents-site
+Copyright 2026 Adam Kielar
+
+The code in this repository is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The text of the pages, and the FinkyAgents name and logos in src/assets/img/, are not licensed
+under the Apache License. All rights in them are reserved.
+
+The fonts in src/assets/fonts/ are licensed under the SIL Open Font License, Version 1.1.
+Each font's licence file is in that folder. The font files are Latin subsets of the originals.

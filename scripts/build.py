@@ -1,0 +1,194 @@
+"""Build the site into _site/: copy the assets, join the partials into the pages, fill the project
+cards from projects.toml, and write sitemap.xml and robots.txt.
+
+    python scripts/build.py                                  the site as served at its own domain
+    python scripts/build.py --base /name/ --site-url URL     the same site under a path of another host
+
+Pages are written with links from the root ("/assets/...", "/#projects"); --base puts a prefix in
+front of them. A build under a prefix is a preview, so its pages ask not to be indexed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import re
+import shutil
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STATUSES = {"available": "Available", "preview": "Preview", "in development": "In development"}
+INCLUDE = re.compile(r"<!-- include: ([a-z0-9-]+) -->")
+FIELD = re.compile(r"\{\{ ([a-z_]+) \}\}")
+ROOT_LINK = re.compile(r'\b(href|src)="/(?!/)')
+NOINDEX = '<meta name="robots" content="noindex">'
+CHARSET = '<meta charset="utf-8">'
+
+
+class BuildError(Exception):
+    """A mistake in the sources that the build refuses to publish."""
+
+
+def load_projects(path: Path) -> list[dict]:
+    """Read projects.toml and refuse a project the cards could not show."""
+    projects = tomllib.loads(path.read_text(encoding="utf-8")).get("project", [])
+    seen = set()
+    for project in projects:
+        for key in ("slug", "name", "status", "summary"):
+            if not project.get(key):
+                raise BuildError(f"projects.toml: a project has no {key}")
+        if not re.fullmatch(r"[a-z0-9-]+", project["slug"]):
+            raise BuildError(f"projects.toml: slug {project['slug']!r} must be lower-case letters, digits and hyphens")
+        if project["slug"] in seen:
+            raise BuildError(f"projects.toml: slug {project['slug']!r} is used twice")
+        seen.add(project["slug"])
+        if project["status"] not in STATUSES:
+            raise BuildError(f"projects.toml: {project['name']} has the unknown status {project['status']!r}")
+        repository = project.get("repository", "")
+        if repository and not re.fullmatch(r"[\w.-]+/[\w.-]+", repository):
+            raise BuildError(f"projects.toml: repository {repository!r} must be owner/name")
+    return projects
+
+
+def fill(template: str, values: dict[str, str]) -> str:
+    """Replace each {{ name }} in the template; a name without a value is an error."""
+
+    def value(match: re.Match[str]) -> str:
+        if match.group(1) not in values:
+            raise BuildError(f"no value for {match.group(0)}")
+        return values[match.group(1)]
+
+    return FIELD.sub(value, template)
+
+
+def card_link(project: dict) -> str:
+    """The one link a card carries: the project's page if it has one, otherwise its public repository."""
+    name = html.escape(project["name"])
+    if project.get("page"):
+        return f'<a class="card-link" href="/{project["slug"]}/">About {name}</a>'
+    if project.get("repository"):
+        url = f"https://github.com/{project['repository']}"
+        return f'<a class="card-link" href="{url}">{name} on GitHub</a>'
+    return ""
+
+
+def render_cards(template: str, projects: list[dict]) -> str:
+    cards = []
+    for project in projects:
+        placeholder = project["summary"].startswith("Placeholder")
+        cards.append(
+            fill(
+                template,
+                {
+                    "slug": project["slug"],
+                    "name": html.escape(project["name"]),
+                    "status_class": project["status"].replace(" ", "-"),
+                    "status_label": STATUSES[project["status"]],
+                    "summary": html.escape(project["summary"]),
+                    "summary_attributes": ' class="placeholder"' if placeholder else "",
+                    "link": card_link(project),
+                },
+            ).strip()
+        )
+    return "\n".join(cards)
+
+
+def expand_includes(page: str, partials: dict[str, str]) -> str:
+    """Put each partial where its <!-- include: name --> comment stands."""
+
+    def partial(match: re.Match[str]) -> str:
+        if match.group(1) not in partials:
+            raise BuildError(f"no partial named {match.group(1)!r}")
+        return partials[match.group(1)].strip()
+
+    return INCLUDE.sub(partial, page)
+
+
+def mark_current(page: str, url_path: str) -> str:
+    """Mark the links to the page itself, so the navigation can show where the visitor is."""
+    return page.replace(f'<a href="{url_path}">', f'<a href="{url_path}" aria-current="page">')
+
+
+def apply_base(page: str, base: str) -> str:
+    """Prefix every link that starts at the root. Links to other hosts and to anchors stay as they are."""
+    return ROOT_LINK.sub(lambda match: f'{match.group(1)}="{base}', page)
+
+
+def url_path(relative: Path) -> str:
+    """The address of a page: a folder for index.html, the file itself otherwise."""
+    if relative.name == "index.html":
+        parent = relative.parent.as_posix()
+        return "/" if parent == "." else f"/{parent}/"
+    return f"/{relative.as_posix()}"
+
+
+def render_page(source: str, path: str, partials: dict[str, str], cards: str, base: str, site_url: str) -> str:
+    page = expand_includes(source, partials).replace("<!-- projects -->", cards)
+    page = mark_current(page, path)
+    if base != "/" and NOINDEX not in page:
+        if CHARSET not in page:
+            raise BuildError(f"{path}: no {CHARSET} to put the preview's noindex after")
+        page = page.replace(CHARSET, f"{CHARSET}\n{NOINDEX}", 1)
+    page = fill(page, {"canonical": f"{site_url}{base}{path.removeprefix('/')}"})
+    page = apply_base(page, base)
+    if "<!-- include" in page or "<!-- projects" in page:
+        raise BuildError(f"{path}: an include comment was left in the page")
+    return page
+
+
+def sitemap(urls: list[str]) -> str:
+    entries = "".join(f"  <url><loc>{html.escape(url)}</loc></url>\n" for url in sorted(urls))
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}</urlset>\n'
+
+
+def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str) -> list[str]:
+    """Write the whole site to `out` and return the addresses listed in the sitemap."""
+    if not (base.startswith("/") and base.endswith("/")):
+        raise BuildError("--base must start and end with a slash")
+    site_url = site_url.rstrip("/")
+    partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
+    cards = render_cards(partials.pop("project-card"), load_projects(projects_file))
+
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(src / "assets", out / "assets")
+
+    listed = []
+    for source in sorted((src / "pages").rglob("*.html")):
+        relative = source.relative_to(src / "pages")
+        path = url_path(relative)
+        try:
+            page = render_page(source.read_text(encoding="utf-8"), path, partials, cards, base, site_url)
+        except BuildError as error:
+            raise BuildError(f"{relative}: {error}") from error
+        target = out / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(page, encoding="utf-8")
+        if NOINDEX not in page:
+            listed.append(f"{site_url}{base}{path.removeprefix('/')}")
+
+    (out / "sitemap.xml").write_text(sitemap(listed), encoding="utf-8")
+    robots = f"User-agent: *\nAllow: /\n\nSitemap: {site_url}{base}sitemap.xml\n"
+    (out / "robots.txt").write_text(robots, encoding="utf-8")
+    return listed
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build the site into a folder.")
+    parser.add_argument("--base", default="/", help="path the site is served under, with both slashes (default: /)")
+    parser.add_argument("--site-url", default="https://finkyagents.ai", help="scheme and host of the site")
+    parser.add_argument("--out", type=Path, default=ROOT / "_site", help="output folder (default: _site)")
+    args = parser.parse_args(argv)
+    try:
+        listed = build(ROOT / "src", ROOT / "projects.toml", args.out, args.base, args.site_url)
+    except BuildError as error:
+        print(f"build: {error}", file=sys.stderr)
+        return 1
+    print(f"build: wrote {args.out} ({len(listed)} pages in the sitemap)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

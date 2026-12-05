@@ -1,0 +1,20 @@
+# The projects shown on the site. The home page cards and the sitemap are built from this list.
+#   slug        the project's path on the site and the card's anchor
+#   name        as written on the card
+#   status      "available", "preview" or "in development"
+#   summary     one sentence; a summary that starts with "Placeholder" is drawn as unapproved text
+#   page        true once src/pages/<slug>/index.html exists; the card then links to it
+#   repository  owner/name on GitHub, only when the repository is public
+
+[[project]]
+slug = "finkydeck"
+name = "FinkyDeck"
+status = "in development"
+summary = "Placeholder: one sentence on what FinkyDeck is."
+
+[[project]]
+slug = "finkyguard"
+name = "FinkyGuard"
+status = "in development"
+summary = "Placeholder: one sentence on what FinkyGuard is."
+repository = "finkyagents/finkyguard"

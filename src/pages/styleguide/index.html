@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- include: head -->
+<meta name="robots" content="noindex">
+<title>Style guide · FinkyAgents</title>
+</head>
+<body>
+<!-- include: header -->
+<main id="main">
+  <section class="section">
+    <div class="container stack">
+      <h1>Style guide</h1>
+      <p class="text-lead">Every component of the site on one page, for checking a change in both themes. Sample text only.</p>
+    </div>
+  </section>
+
+  <section class="section section-muted" aria-labelledby="type-title">
+    <div class="container stack">
+      <h2 id="type-title">Type</h2>
+      <h3>Heading three</h3>
+      <h4>Heading four</h4>
+      <p class="text-lead">Lead text in the muted colour.</p>
+      <p>Body text with <a href="/">a link</a> and <code>inline code</code>.</p>
+      <p class="text-large">Large text</p>
+      <p class="text-small">Small text</p>
+      <p class="text-muted">Muted text</p>
+      <p class="text-caption">Caption text</p>
+      <p class="text-large font-serif">Serif text, <em>with italic</em></p>
+      <p class="text-large"><span class="text-gradient">Gradient text</span></p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="colour-title">
+    <div class="container stack">
+      <h2 id="colour-title">Colour</h2>
+      <ul class="swatches">
+        <li class="swatch-background">background</li>
+        <li class="swatch-card">card</li>
+        <li class="swatch-muted">muted</li>
+        <li class="swatch-primary">primary</li>
+        <li class="swatch-secondary">secondary</li>
+        <li class="swatch-highlight">highlight</li>
+        <li class="swatch-success">success</li>
+        <li class="swatch-warning">warning</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section section-muted" aria-labelledby="controls-title">
+    <div class="container stack">
+      <h2 id="controls-title">Buttons and badges</h2>
+      <div class="button-row">
+        <a class="button button-primary" href="#controls-title">Primary</a>
+        <a class="button button-outline" href="#controls-title">Outline</a>
+      </div>
+      <div class="button-row">
+        <span class="badge badge-available">Available</span>
+        <span class="badge badge-preview">Preview</span>
+        <span class="badge badge-in-development">In development</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="cards-title">
+    <div class="container stack">
+      <h2 id="cards-title">Cards</h2>
+      <ul class="card-grid">
+        <li class="card">
+          <div class="card-head">
+            <h3>Card</h3>
+            <span class="badge badge-preview">Preview</span>
+          </div>
+          <p>A card with the hover outline.</p>
+          <a class="card-link" href="#cards-title">A link</a>
+        </li>
+        <li class="card shadow-elevated">
+          <div class="card-head">
+            <h3>Elevated</h3>
+          </div>
+          <p>A card with the elevated shadow.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section section-muted" aria-labelledby="terminal-title">
+    <div class="container stack">
+      <h2 id="terminal-title">Terminal block</h2>
+      <div class="terminal">
+        <pre><code>echo "sample command"</code></pre>
+        <button class="icon-button" type="button" data-copy aria-label="Copy the command" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+        </button>
+        <span class="visually-hidden" role="status" data-copy-status></span>
+      </div>
+    </div>
+  </section>
+</main>
+<!-- include: footer -->
+</body>
+</html>
