@@ -10,7 +10,7 @@
 slug = "finkydeck"
 name = "FinkyDeck"
 status = "preview"
-summary = "Placeholder: one sentence on what FinkyDeck is."
+summary = "FinkyDeck runs coding agents from a GitHub Project board, inside VS Code."
 
 [[project]]
 slug = "finkyguard"
@@ -20,7 +20,7 @@ summary = "Automated dependency updates and more."
 repository = "finkyagents/finkyguard"
 
 [[project]]
-slug = "finky-fund"
-name = "Finky Fund"
+slug = "finkyfund"
+name = "FinkyFund"
 status = "in development"
 summary = "Framework to manage personal funds."
