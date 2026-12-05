@@ -23,7 +23,7 @@ check() {
 }
 
 check "private names" -nIi \
-  'finky[-_ ]?(fund|models|ops)|agent[-_ ]?deck|[a-z]-planning|finkyagents-(marketing|backend|frontend|infra|docs)' .
+  'finky[-_ ]?(models|ops)|agent[-_ ]?deck|[a-z]-planning|finkyagents-(marketing|backend|frontend|infra|docs)' .
 check "links to the hosted product" -nIi \
   '(app|docs)\.finkyagents\.ai' .
 check "home paths" -nIi \

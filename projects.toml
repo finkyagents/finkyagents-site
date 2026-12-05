@@ -9,12 +9,18 @@
 [[project]]
 slug = "finkydeck"
 name = "FinkyDeck"
-status = "in development"
+status = "preview"
 summary = "Placeholder: one sentence on what FinkyDeck is."
 
 [[project]]
 slug = "finkyguard"
 name = "FinkyGuard"
 status = "in development"
-summary = "Placeholder: one sentence on what FinkyGuard is."
+summary = "Automated dependency updates and more."
 repository = "finkyagents/finkyguard"
+
+[[project]]
+slug = "finky-fund"
+name = "Finky Fund"
+status = "in development"
+summary = "Framework to manage personal funds."
