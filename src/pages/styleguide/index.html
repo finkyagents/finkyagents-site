@@ -11,7 +11,7 @@
   <section class="section">
     <div class="container stack">
       <h1>Style guide</h1>
-      <p class="text-lead">Every component of the site on one page, for checking a change in both themes. Sample text only.</p>
+      <p class="text-lead">Every component of the site on one page, for checking a change in the light and the dark theme. Sample text only.</p>
     </div>
   </section>
 
@@ -26,7 +26,7 @@
       <p class="text-small">Small text</p>
       <p class="text-muted">Muted text</p>
       <p class="text-caption">Caption text</p>
-      <p class="text-large font-serif">Serif text, used for the home page headline, <em>with italic</em></p>
+      <p class="text-large font-serif">Serif text, used for the headline on the blue field, <em>with italic</em></p>
       <p class="text-large"><span class="text-gradient">Gradient text</span></p>
     </div>
   </section>
@@ -43,6 +43,9 @@
         <li class="swatch-highlight">highlight</li>
         <li class="swatch-success">success</li>
         <li class="swatch-warning">warning</li>
+        <li class="swatch-field-deep">field-deep</li>
+        <li class="swatch-field">field</li>
+        <li class="swatch-field-bright">field-bright</li>
       </ul>
     </div>
   </section>
@@ -66,13 +69,20 @@
     <div class="container stack">
       <h2 id="cards-title">Cards</h2>
       <ul class="card-grid">
-        <li class="card">
+        <li class="card card-preview">
           <div class="card-head">
             <h3>Card</h3>
             <span class="badge badge-preview">Preview</span>
           </div>
-          <p>A card with the hover outline.</p>
+          <p>A card for a project that can be tried.</p>
           <a class="card-link" href="#cards-title">A link</a>
+        </li>
+        <li class="card card-in-development">
+          <div class="card-head">
+            <h3>Card</h3>
+            <span class="badge badge-in-development">In development</span>
+          </div>
+          <p>A card for a project that is still being built.</p>
         </li>
         <li class="card shadow-elevated">
           <div class="card-head">
@@ -81,6 +91,24 @@
           <p>A card with the elevated shadow.</p>
         </li>
       </ul>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="field-title">
+    <div class="container stack">
+      <h2 id="field-title">Blue field</h2>
+    </div>
+  </section>
+  <section class="hero">
+    <div class="hero-art" aria-hidden="true"><span><span><span></span></span></span></div>
+    <div class="container stack">
+      <p class="notice">A notice</p>
+      <p class="hero-title">Headline on the field</p>
+      <p class="text-lead">Lead text on the field.</p>
+      <div class="button-row">
+        <a class="button button-primary" href="#field-title">Primary</a>
+        <a class="button button-outline" href="#field-title">Outline</a>
+      </div>
     </div>
   </section>
 
