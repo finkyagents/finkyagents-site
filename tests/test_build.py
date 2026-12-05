@@ -1,0 +1,212 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import build  # noqa: E402
+import check_site  # noqa: E402
+
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<!-- include: head -->
+<title>T</title>
+<link rel="canonical" href="{{ canonical }}">
+</head>
+<body>
+<!-- include: header -->
+<main id="main"><h1>T</h1><ul><!-- projects --></ul></main>
+</body>
+</html>
+"""
+CARD = '<li id="{{ slug }}"><h3>{{ name }}</h3><span class="badge-{{ status_class }}">{{ status_label }}</span><p{{ summary_attributes }}>{{ summary }}</p>{{ link }}</li>'
+PROJECTS = """
+[[project]]
+slug = "one"
+name = "One & Co"
+status = "in development"
+summary = "Placeholder: text."
+repository = "owner/one"
+
+[[project]]
+slug = "two"
+name = "Two"
+status = "preview"
+summary = "Does a thing."
+page = true
+"""
+
+
+class Site:
+    """A small source tree in a temporary folder."""
+
+    def __init__(self, folder: str) -> None:
+        self.root = Path(folder)
+        self.src = self.root / "src"
+        self.out = self.root / "_site"
+        self.projects = self.root / "projects.toml"
+        self.write("src/partials/head.html", '<meta charset="utf-8">\n<link rel="stylesheet" href="/assets/site.css">')
+        self.write("src/partials/header.html", '<nav><a href="/">Home</a><a href="/two/">Two</a><a href="/#main">Top</a></nav>')
+        self.write("src/partials/project-card.html", CARD)
+        self.write("src/assets/site.css", "body{}")
+        self.write("src/pages/index.html", PAGE)
+        self.write("src/pages/two/index.html", PAGE)
+        self.write("src/pages/404.html", PAGE.replace("<title>", '<meta name="robots" content="noindex">\n<title>'))
+        self.write("projects.toml", PROJECTS)
+
+    def write(self, name: str, text: str) -> None:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def build(self, base: str = "/", site_url: str = "https://example.org") -> list[str]:
+        return build.build(self.src, self.projects, self.out, base, site_url)
+
+    def read(self, name: str) -> str:
+        return (self.out / name).read_text(encoding="utf-8")
+
+
+class BuildTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.site = Site(folder.name)
+
+    def test_partials_and_assets_reach_the_output(self) -> None:
+        self.site.build()
+        home = self.site.read("index.html")
+        self.assertIn('<meta charset="utf-8">', home)
+        self.assertIn("<nav>", home)
+        self.assertNotIn("<!-- include", home)
+        self.assertEqual(self.site.read("assets/site.css"), "body{}")
+
+    def test_unknown_partial_stops_the_build(self) -> None:
+        self.site.write("src/pages/index.html", PAGE.replace("include: header", "include: missing"))
+        with self.assertRaisesRegex(build.BuildError, "missing"):
+            self.site.build()
+
+    def test_unknown_field_stops_the_build(self) -> None:
+        self.site.write("src/pages/index.html", PAGE.replace("<h1>T</h1>", "<h1>{{ nothing }}</h1>"))
+        with self.assertRaisesRegex(build.BuildError, "nothing"):
+            self.site.build()
+
+    def test_cards_come_from_the_project_list(self) -> None:
+        self.site.build()
+        home = self.site.read("index.html")
+        self.assertIn("<h3>One &amp; Co</h3>", home)
+        self.assertIn('<span class="badge-in-development">In development</span>', home)
+        self.assertIn('<p class="placeholder">Placeholder: text.</p>', home)
+        self.assertIn('href="https://github.com/owner/one">One &amp; Co on GitHub</a>', home)
+        self.assertIn("<p>Does a thing.</p>", home)
+        self.assertIn('<a class="card-link" href="/two/">About Two</a>', home)
+
+    def test_project_without_page_or_repository_has_no_link(self) -> None:
+        self.assertEqual(build.card_link({"slug": "x", "name": "X"}), "")
+
+    def test_bad_project_lists_are_refused(self) -> None:
+        for change, message in (
+            (('status = "preview"', 'status = "soon"'), "unknown status"),
+            (('slug = "two"', 'slug = "one"'), "used twice"),
+            (('slug = "two"', 'slug = "Two!"'), "lower-case"),
+            (('summary = "Does a thing."', 'summary = ""'), "no summary"),
+            (('repository = "owner/one"', 'repository = "https://github.com/owner/one"'), "owner/name"),
+        ):
+            with self.subTest(message):
+                self.site.write("projects.toml", PROJECTS.replace(*change))
+                with self.assertRaisesRegex(build.BuildError, message):
+                    self.site.build()
+
+    def test_current_page_is_marked_in_the_navigation(self) -> None:
+        self.site.build()
+        self.assertIn('<a href="/" aria-current="page">Home</a>', self.site.read("index.html"))
+        self.assertIn('<a href="/two/">Two</a>', self.site.read("index.html"))
+        self.assertIn('<a href="/two/" aria-current="page">Two</a>', self.site.read("two/index.html"))
+        self.assertNotIn("aria-current", self.site.read("404.html"))
+
+    def test_base_prefixes_root_links_only(self) -> None:
+        self.site.build(base="/preview/")
+        home = self.site.read("index.html")
+        self.assertIn('href="/preview/assets/site.css"', home)
+        self.assertIn('<a href="/preview/two/">Two</a>', home)
+        self.assertIn('href="/preview/#main"', home)
+        self.assertIn('href="https://github.com/owner/one"', home)
+        self.assertIn('<link rel="canonical" href="https://example.org/preview/">', home)
+
+    def test_addresses_are_folders(self) -> None:
+        self.assertEqual(build.url_path(Path("index.html")), "/")
+        self.assertEqual(build.url_path(Path("two/index.html")), "/two/")
+        self.assertEqual(build.url_path(Path("404.html")), "/404.html")
+
+    def test_sitemap_lists_indexable_pages_and_robots_points_to_it(self) -> None:
+        listed = self.site.build()
+        self.assertEqual(listed, ["https://example.org/", "https://example.org/two/"])
+        sitemap = self.site.read("sitemap.xml")
+        self.assertIn("<loc>https://example.org/two/</loc>", sitemap)
+        self.assertNotIn("404", sitemap)
+        self.assertIn("Sitemap: https://example.org/sitemap.xml", self.site.read("robots.txt"))
+
+    def test_preview_build_is_not_indexed(self) -> None:
+        listed = self.site.build(base="/preview/")
+        self.assertEqual(listed, [])
+        self.assertEqual(self.site.read("index.html").count(build.NOINDEX), 1)
+        self.assertEqual(self.site.read("404.html").count(build.NOINDEX), 1)
+
+    def test_base_needs_both_slashes(self) -> None:
+        with self.assertRaisesRegex(build.BuildError, "slash"):
+            self.site.build(base="preview")
+
+    def test_old_output_is_removed(self) -> None:
+        self.site.write("_site/stale.html", "old")
+        self.site.build()
+        self.assertFalse((self.site.out / "stale.html").exists())
+
+
+class CheckSiteTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.site = Site(folder.name)
+
+    def problems(self, base: str = "/") -> list[str]:
+        self.site.build(base=base)
+        return check_site.check(self.site.out, base)
+
+    def test_built_site_passes(self) -> None:
+        self.assertEqual(self.problems(), [])
+        self.assertEqual(self.problems(base="/preview/"), [])
+
+    def test_dead_link_is_found(self) -> None:
+        self.site.write("src/partials/header.html", '<nav><a href="/gone/">Gone</a></nav>')
+        self.assertTrue(any("'/gone/' leads nowhere" in problem for problem in self.problems()))
+
+    def test_link_outside_the_base_is_found(self) -> None:
+        self.site.build(base="/preview/")
+        page = self.site.out / "index.html"
+        page.write_text(page.read_text(encoding="utf-8").replace('href="/preview/two/"', 'href="/two/"'), encoding="utf-8")
+        self.assertTrue(any("'/two/' leads nowhere" in problem for problem in check_site.check(self.site.out, "/preview/")))
+
+    def test_missing_anchor_is_found(self) -> None:
+        self.site.write("src/partials/header.html", '<nav><a href="/#nowhere">X</a></nav>')
+        self.assertTrue(any("names an id" in problem for problem in self.problems()))
+
+    def test_structure_problems_are_found(self) -> None:
+        for change, message in (
+            (("<h1>T</h1>", "<h1>T</h1><h1>U</h1>"), "2 <h1>"),
+            (("<h1>T</h1>", "<h1>T</h1><img src='/assets/site.css'>"), "without alt"),
+            (("<h1>T</h1>", "<h1>T</h1><p id='main'></p>"), "used twice"),
+            (("<h1>T</h1>", "<h1>T</h1><div><span></div>"), "closes <span>"),
+            (("<h1>T</h1>", "<h1 style='x'>T</h1>"), "inline style"),
+            (("<h1>T</h1>", "<h1 onclick='x'>T</h1>"), "inline event handler"),
+            (("<h1>T</h1>", "<h1>T</h1><script>x</script>"), "inline script"),
+            (('<html lang="en">', "<html>"), "no lang"),
+        ):
+            with self.subTest(message):
+                self.site.write("src/pages/index.html", PAGE.replace(*change))
+                self.assertTrue(any(message in problem for problem in self.problems()), message)
+
+
+if __name__ == "__main__":
+    unittest.main()
