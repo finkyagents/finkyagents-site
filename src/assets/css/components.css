@@ -29,13 +29,13 @@
       justify-content: space-between;
       gap: 0.25rem 0.5rem;
       min-height: var(--header-height);
-      padding: 0.5rem 0.75rem 0.5rem 1.25rem;
+      padding: 0.25rem 0.75rem 0.25rem 1.25rem;
       border: 1px solid var(--border);
       border-radius: 1rem;
       background: var(--card);
       box-shadow: 0 8px 24px -12px color-mix(in oklch, var(--field-deep), transparent 70%);
     }
-    @media (width < 26rem) {
+    @media (width < 32rem) {
       padding-inline: 0.75rem;
 
       .container {
@@ -43,7 +43,7 @@
       }
 
       .logo img {
-        height: 1.25rem;
+        height: clamp(1rem, 5vw, 1.25rem);
       }
     }
   }
@@ -67,6 +67,7 @@
       display: inline-flex;
       align-items: center;
       gap: 0.5rem;
+      min-height: 2.75rem;
       padding: 0.375rem 0.75rem;
       border-radius: 0.5rem;
       color: var(--muted-foreground);
@@ -87,15 +88,19 @@
       height: 1.125rem;
     }
 
-    /* On a narrow screen the row holds the logo and two links; GitHub stays in the footer. */
-    @media (width < 26rem) {
+    @media (width < 32rem) {
       gap: 0;
 
       a {
         padding-inline: 0.375rem;
       }
 
-      a[href^="https://github.com"] {
+      a[aria-label] {
+        min-width: 2.75rem;
+        justify-content: center;
+      }
+
+      a[aria-label] span {
         display: none;
       }
     }
@@ -239,10 +244,22 @@
   .card-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-    grid-auto-rows: minmax(9rem, auto) auto auto;
     gap: 1.25rem;
     padding: 0;
     list-style: none;
+
+    /* Stacked cards need no shared rows or space for a missing link. */
+    @media (width < 41rem) {
+      .card {
+        display: flex;
+        flex-direction: column;
+        grid-row: auto;
+      }
+
+      .card-head {
+        gap: 1rem;
+      }
+    }
   }
 
   .shadow-elevated {
@@ -307,7 +324,7 @@
     overflow: hidden;
     display: flex;
     align-items: flex-end;
-    min-height: min(46rem, 88svh);
+    min-height: min(39rem, 68svh);
     padding-block: 5rem clamp(2.5rem, 6vw, 4.5rem);
     background: linear-gradient(205deg, var(--field) 0%, var(--field-deep) 70%);
     color: var(--field-foreground);
@@ -403,13 +420,22 @@
       animation-delay: 0.24s;
     }
 
-    /* On a narrow screen the text lies over the drawing, so the foot of the field is darkened under it. */
-    @media (width < 48rem) {
+    /* Shade the sheets where they pass behind the headline and supporting text. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        90deg,
+        var(--field-deep),
+        color-mix(in oklch, var(--field-deep), transparent 60%) 62%,
+        transparent 92%
+      );
+    }
+
+    @media (width < 60rem) {
       &::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(to top, var(--field-deep) 20%, transparent 70%);
+        background: linear-gradient(to top, var(--field-deep) 20%, transparent);
       }
     }
   }
