@@ -62,8 +62,8 @@ class Site:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def build(self, base: str = "/", site_url: str = "https://example.org") -> list[str]:
-        return build.build(self.src, self.projects, self.out, base, site_url)
+    def build(self, base: str = "/", site_url: str = "https://example.org", noindex: bool = False) -> list[str]:
+        return build.build(self.src, self.projects, self.out, base, site_url, noindex=noindex)
 
     def read(self, name: str) -> str:
         return (self.out / name).read_text(encoding="utf-8")
@@ -153,6 +153,14 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(listed, [])
         self.assertEqual(self.site.read("index.html").count(build.NOINDEX), 1)
         self.assertEqual(self.site.read("404.html").count(build.NOINDEX), 1)
+
+    def test_noindex_can_be_asked_for_at_the_root(self) -> None:
+        listed = self.site.build(noindex=True)
+        self.assertEqual(listed, [])
+        home = self.site.read("index.html")
+        self.assertEqual(home.count(build.NOINDEX), 1)
+        self.assertIn('href="/assets/site.css"', home)
+        self.assertIn('<link rel="canonical" href="https://example.org/">', home)
 
     def test_base_needs_both_slashes(self) -> None:
         with self.assertRaisesRegex(build.BuildError, "slash"):
