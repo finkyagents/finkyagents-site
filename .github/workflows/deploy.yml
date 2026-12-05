@@ -23,11 +23,8 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: sh scripts/check.sh
-      # Until the site has its own domain it is served under the repository's name.
-      - run: uv run --locked python scripts/build.py --base "/${REPOSITORY#*/}/" --site-url "https://${OWNER}.github.io"
-        env:
-          REPOSITORY: ${{ github.repository }}
-          OWNER: ${{ github.repository_owner }}
+      # The pages stay out of search engines while some of their text is placeholder wording.
+      - run: uv run --locked python scripts/build.py --noindex
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site

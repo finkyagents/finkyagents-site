@@ -3,9 +3,11 @@ cards from projects.toml, and write sitemap.xml and robots.txt.
 
     python scripts/build.py                                  the site as served at its own domain
     python scripts/build.py --base /name/ --site-url URL     the same site under a path of another host
+    python scripts/build.py --noindex                        the site with every page kept out of search engines
 
 Pages are written with links from the root ("/assets/...", "/#projects"); --base puts a prefix in
-front of them. A build under a prefix is a preview, so its pages ask not to be indexed.
+front of them. A build under a prefix is a preview, so its pages ask not to be indexed; --noindex
+asks the same of a build at the root.
 """
 
 from __future__ import annotations
@@ -124,10 +126,12 @@ def url_path(relative: Path) -> str:
     return f"/{relative.as_posix()}"
 
 
-def render_page(source: str, path: str, partials: dict[str, str], cards: str, base: str, site_url: str) -> str:
+def render_page(
+    source: str, path: str, partials: dict[str, str], cards: str, base: str, site_url: str, noindex: bool
+) -> str:
     page = expand_includes(source, partials).replace("<!-- projects -->", cards)
     page = mark_current(page, path)
-    if base != "/" and NOINDEX not in page:
+    if noindex and NOINDEX not in page:
         if CHARSET not in page:
             raise BuildError(f"{path}: no {CHARSET} to put the preview's noindex after")
         page = page.replace(CHARSET, f"{CHARSET}\n{NOINDEX}", 1)
@@ -143,11 +147,12 @@ def sitemap(urls: list[str]) -> str:
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}</urlset>\n'
 
 
-def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str) -> list[str]:
+def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, noindex: bool = False) -> list[str]:
     """Write the whole site to `out` and return the addresses listed in the sitemap."""
     if not (base.startswith("/") and base.endswith("/")):
         raise BuildError("--base must start and end with a slash")
     site_url = site_url.rstrip("/")
+    noindex = noindex or base != "/"
     partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
     cards = render_cards(partials.pop("project-card"), load_projects(projects_file))
 
@@ -160,7 +165,7 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str) -
         relative = source.relative_to(src / "pages")
         path = url_path(relative)
         try:
-            page = render_page(source.read_text(encoding="utf-8"), path, partials, cards, base, site_url)
+            page = render_page(source.read_text(encoding="utf-8"), path, partials, cards, base, site_url, noindex)
         except BuildError as error:
             raise BuildError(f"{relative}: {error}") from error
         target = out / relative
@@ -180,9 +185,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", default="/", help="path the site is served under, with both slashes (default: /)")
     parser.add_argument("--site-url", default="https://finkyagents.ai", help="scheme and host of the site")
     parser.add_argument("--out", type=Path, default=ROOT / "_site", help="output folder (default: _site)")
+    parser.add_argument("--noindex", action="store_true", help="ask search engines not to index any page")
     args = parser.parse_args(argv)
     try:
-        listed = build(ROOT / "src", ROOT / "projects.toml", args.out, args.base, args.site_url)
+        listed = build(ROOT / "src", ROOT / "projects.toml", args.out, args.base, args.site_url, args.noindex)
     except BuildError as error:
         print(f"build: {error}", file=sys.stderr)
         return 1
