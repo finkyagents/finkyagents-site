@@ -219,6 +219,18 @@ class BuildTest(unittest.TestCase):
                     build.apply_base(f'<img srcset="{value}">', "/preview/"), f'<img srcset="{expected}">'
                 )
 
+    def test_base_prefixes_images_in_either_quote_and_with_spaced_equals(self) -> None:
+        for written, expected in (
+            ("srcset='/a.png 1x, /b.png 2x'", "srcset='/preview/a.png 1x, /preview/b.png 2x'"),
+            ('srcset = "/a.png 1x"', 'srcset = "/preview/a.png 1x"'),
+            ("srcset=\n'/a.png'", "srcset=\n'/preview/a.png'"),
+            ("poster='/a.png'", "poster='/preview/a.png'"),
+            ('poster = "/a.png"', 'poster = "/preview/a.png"'),
+        ):
+            with self.subTest(written):
+                self.assertEqual(build.apply_base(f"<video {written}>", "/preview/"), f"<video {expected}>")
+                self.assertEqual(build.apply_base(f"<video {written}>", "/"), f"<video {written}>")
+
     def test_root_build_keeps_images_as_written(self) -> None:
         self.site.write_picture()
         self.site.build()
@@ -336,23 +348,42 @@ class CheckSiteTest(unittest.TestCase):
                 )
 
     def test_bad_image_descriptors_are_found(self) -> None:
-        for descriptor in ("2", "200px", "0w", "1.5w", "-1x", "1x 2x", "1x /assets/dark-2x.png 2x"):
+        # The last two are digits to Python, but not to a browser.
+        for descriptor in ("2", "200px", "0w", "1.5w", "-1x", "1.x", "1x 2x", "1x /assets/dark-2x.png 2x", "1\u0662x", "6\u0664w"):
             with self.subTest(descriptor):
                 self.site.write_picture(f'<img srcset="/assets/dark.png {descriptor}" alt="">')
                 self.assertTrue(any(f"descriptor {descriptor!r}" in problem for problem in self.problems()))
 
     def test_good_image_descriptors_pass(self) -> None:
-        for descriptor in ("", " 1x", " 1.5x", " .5x", " 640w", "  2x "):
+        for descriptor in ("", " 1x", " 1.5x", " .5x", " 1e0x", " 1.5E+1x", " 20e-1x", " 640w", "  2x "):
             with self.subTest(descriptor):
                 self.site.write_picture(f'<img srcset="/assets/dark.png{descriptor}" alt="">')
                 self.assertEqual(self.problems(), [])
 
+    def test_descriptors_that_do_not_fit_together_are_found(self) -> None:
+        for first, second, message in (
+            (" 1x", " 1x", "descriptor '1x' twice"),
+            ("", " 1x", "descriptor '1x' twice"),
+            (" 2x", " 2.0x", "descriptor '2.0x' twice"),
+            (" 640w", " 0640w", "descriptor '0640w' twice"),
+            (" 640w", " 2x", "mixes width and density"),
+            (" 640w", "", "mixes width and density"),
+        ):
+            with self.subTest(first=first, second=second):
+                self.site.write_picture(f'<img srcset="/assets/dark.png{first}, /assets/light.png{second}" alt="">')
+                problems = self.problems()
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(message, problems[0])
+
     def test_title_of_an_inline_drawing_is_not_a_page_title(self) -> None:
         drawing = '<svg role="img" aria-labelledby="d"><title id="d">Drawing</title><path d="M0 0"/></svg>'
-        self.site.write_picture(drawing)
-        self.assertEqual(self.problems(), [])
-        self.site.write("src/pages/index.html", PAGE.replace("<title>T</title>", "").replace("<h1>T</h1>", f"<h1>T</h1>{drawing}"))
-        self.assertEqual(self.problems(), ["index.html: 0 <title> elements in <head>, expected 1"])
+        without_title = PAGE.replace("<title>T</title>", "").replace("<h1>T</h1>", f"<h1>T</h1>{drawing}")
+        for base in ("/", "/preview/"):
+            with self.subTest(base):
+                self.site.write_picture(drawing)
+                self.assertEqual(self.problems(base), [])
+                self.site.write("src/pages/index.html", without_title)
+                self.assertEqual(self.problems(base), ["index.html: 0 <title> elements in <head>, expected 1"])
 
     def test_missing_anchor_is_found(self) -> None:
         self.site.write("src/partials/header.html", '<nav><a href="/#nowhere">X</a></nav>')
