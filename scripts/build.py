@@ -25,6 +25,9 @@ STATUSES = {"available": "Available", "preview": "Preview", "in development": "I
 INCLUDE = re.compile(r"<!-- include: ([a-z0-9-]+) -->")
 FIELD = re.compile(r"\{\{ ([a-z_]+) \}\}")
 ROOT_LINK = re.compile(r'\b(href|src)="/(?!/)')
+# A published release is tagged with a plain version. Anything else, such as a branch name or a
+# pre-release, would send readers to something that was never released.
+RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+")
 NOINDEX = '<meta name="robots" content="noindex">'
 CHARSET = '<meta charset="utf-8">'
 
@@ -48,10 +51,22 @@ def load_projects(path: Path) -> list[dict]:
         seen.add(project["slug"])
         if project["status"] not in STATUSES:
             raise BuildError(f"projects.toml: {project['name']} has the unknown status {project['status']!r}")
-        repository = project.get("repository", "")
-        if repository and not re.fullmatch(r"[\w.-]+/[\w.-]+", repository):
-            raise BuildError(f"projects.toml: repository {repository!r} must be owner/name")
+        check_repository(project)
     return projects
+
+
+def check_repository(project: dict) -> None:
+    """Refuse a repository or a release tag that the card could not link to."""
+    repository = project.get("repository", "")
+    if repository and not re.fullmatch(r"[\w.-]+/[\w.-]+", repository):
+        raise BuildError(f"projects.toml: repository {repository!r} must be owner/name")
+    if "release_tag" not in project:
+        return
+    tag = project["release_tag"]
+    if not repository:
+        raise BuildError(f"projects.toml: {project['name']} has a release_tag but no repository")
+    if not (isinstance(tag, str) and RELEASE_TAG.fullmatch(tag)):
+        raise BuildError(f"projects.toml: release_tag {tag!r} must be a version tag such as v1.2.3")
 
 
 def fill(template: str, values: dict[str, str]) -> str:
@@ -66,12 +81,15 @@ def fill(template: str, values: dict[str, str]) -> str:
 
 
 def card_link(project: dict) -> str:
-    """The one link a card carries: the project's page if it has one, otherwise its public repository."""
+    """The one link a card carries: the project's page if it has one, otherwise its public repository,
+    at the release tag when one is given."""
     name = html.escape(project["name"])
     if project.get("page"):
         return f'<a class="card-link" href="/{project["slug"]}/">About {name}</a>'
     if project.get("repository"):
         url = f"https://github.com/{project['repository']}"
+        if project.get("release_tag"):
+            url += f"/tree/{project['release_tag']}"
         return f'<a class="card-link" href="{url}">{name} on GitHub</a>'
     return ""
 
