@@ -2,22 +2,29 @@
 
     python scripts/check_site.py _site [--base /name/]
 
-Structure: tags open and close in order, ids are unique, there is a language, a title and one <h1>,
-every image has an alt text, and nothing is styled or scripted inline (the content policy forbids it).
-Links: a link that starts at the root must name a file or folder of the site, and an anchor must
-name an id on the page it points to. Links to other hosts are not followed.
+Structure: tags open and close in order, ids are unique, there is a language, one title in the head
+and one <h1>, every image has an alt text and valid srcset descriptors, and nothing is styled or
+scripted inline (the content policy forbids it).
+Links: a link, a poster or a srcset image that starts at the root must name a file or folder of the
+site, and an anchor must name an id on the page it points to. Links to other hosts are not followed.
 """
 
 from __future__ import annotations
 
 import argparse
+import math
+import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from build import CANDIDATE
+
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 SVG_SHAPES = {"path", "circle", "rect", "line", "polyline", "polygon", "ellipse"}  # written without an end tag
+# A width in pixels or a pixel density, with numbers as HTML writes them: ASCII digits only.
+DESCRIPTOR = re.compile(r"0*[1-9][0-9]*w|([0-9]+|[0-9]*\.[0-9]+)([eE][+-]?[0-9]+)?x")
 
 
 def inline_code(tag: str, values: dict[str, str | None]) -> list[str]:
@@ -32,6 +39,37 @@ def inline_code(tag: str, values: dict[str, str | None]) -> list[str]:
     return found
 
 
+def descriptor_value(descriptor: str) -> tuple[float | str, str] | None:
+    """The number and unit of a descriptor, or None if a browser cannot read it. A width is kept as
+    its digits, so that large ones stay apart; a density too large to be a number is not read."""
+    if not DESCRIPTOR.fullmatch(descriptor):
+        return None
+    number, unit = descriptor[:-1], descriptor[-1]
+    if unit == "w":
+        return number.lstrip("0"), unit
+    density = float(number)
+    return (density, unit) if math.isfinite(density) else None
+
+
+def srcset_problems(descriptors: list[str]) -> list[str]:
+    """What is wrong with the descriptors of one srcset: each must be readable, they are all widths
+    or all densities, and no value comes twice. An image without one counts as 1x."""
+    found = []
+    values: set[tuple[float | str, str]] = set()
+    for descriptor in descriptors:
+        value = descriptor_value(descriptor or "1x")
+        if value is None:
+            found.append(f"srcset has the bad descriptor {descriptor!r}")
+            continue
+        descriptor = descriptor or "1x"
+        if value in values:
+            found.append(f"srcset has the descriptor {descriptor!r} twice")
+        values.add(value)
+    if len({unit for _, unit in values}) > 1:
+        found.append("srcset mixes width and density descriptors")
+    return found
+
+
 class Page(HTMLParser):
     """Collects what the checks need from one page."""
 
@@ -41,14 +79,13 @@ class Page(HTMLParser):
         self.open: list[str] = []
         self.ids: set[str] = set()
         self.links: list[str] = []
-        self.counts = {"h1": 0, "title": 0}
+        self.counts = {"<h1> elements": 0, "<title> elements in <head>": 0}
         self.lang = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
         line = self.getpos()[0]
-        if tag in self.counts:
-            self.counts[tag] += 1
+        self.count(tag)
         if tag == "html" and values.get("lang"):
             self.lang = True
         if tag == "img" and "alt" not in values:
@@ -58,9 +95,25 @@ class Page(HTMLParser):
             if values["id"] in self.ids:
                 self.problems.append(f"line {line}: id {values['id']!r} is used twice")
             self.ids.add(values["id"] or "")
-        self.links += [values[name] or "" for name in ("href", "src") if values.get(name)]
+        self.links += [values[name] or "" for name in ("href", "src", "poster") if values.get(name)]
+        self.read_srcset(values.get("srcset") or "")
         if tag not in VOID and tag not in SVG_SHAPES:
             self.open.append(tag)
+
+    def count(self, tag: str) -> None:
+        """Count the page's headings and titles. A <title> in the body names a drawing, not the page."""
+        if tag == "h1":
+            self.counts["<h1> elements"] += 1
+        elif tag == "title" and "head" in self.open:
+            self.counts["<title> elements in <head>"] += 1
+
+    def read_srcset(self, srcset: str) -> None:
+        """Collect the images of a srcset. A browser drops one whose descriptor it cannot read or has
+        already seen, and a missing comma turns the next image into a part of the descriptor."""
+        candidates = CANDIDATE.findall(srcset)
+        self.links += [address for address, _ in candidates]
+        line = self.getpos()[0]
+        self.problems += [f"line {line}: {problem}" for problem in srcset_problems([rest.strip() for _, rest in candidates])]
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
@@ -85,9 +138,9 @@ class Page(HTMLParser):
             self.problems.append(f"never closed: {', '.join(self.open)}")
         if not self.lang:
             self.problems.append("<html> has no lang")
-        for tag, count in self.counts.items():
+        for what, count in self.counts.items():
             if count != 1:
-                self.problems.append(f"{count} <{tag}> elements, expected 1")
+                self.problems.append(f"{count} {what}, expected 1")
 
 
 def parse(path: Path) -> Page:

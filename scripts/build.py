@@ -18,13 +18,21 @@ import re
 import shutil
 import sys
 import tomllib
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STATUSES = {"available": "Available", "preview": "Preview", "in development": "In development"}
 INCLUDE = re.compile(r"<!-- include: ([a-z0-9-]+) -->")
 FIELD = re.compile(r"\{\{ ([a-z_]+) \}\}")
-ROOT_LINK = re.compile(r'\b(href|src)="/(?!/)')
+# One attribute of a start tag. It is matched whole, so nothing inside a value is read as another one.
+# Only HTML's own white space parts attributes: a no-break space belongs to the name or value around it.
+ATTRIBUTE = re.compile(r"""([^ \t\n\f\r/>=]+)([ \t\n\f\r]*=[ \t\n\f\r]*)?("[^"]*"|'[^']*'|[^ \t\n\f\r>]+)?""")
+# The attributes that hold an address, by their whole names: a data-src is the page's own data.
+ADDRESS_ATTRIBUTES = {"href", "xlink:href", "src", "srcset", "poster"}
+# One image of a srcset: its address, then its descriptor. An address ends at white space, so it may
+# hold commas; only a comma at its end separates it from the next one.
+CANDIDATE = re.compile(r"([^\s,](?:\S*[^\s,])?)([^,]*)")
 # A published release is tagged with a plain version. Anything else, such as a branch name or a
 # pre-release, would send readers to something that was never released.
 RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+")
@@ -131,9 +139,49 @@ def mark_current(page: str, url_path: str) -> str:
     return page.replace(f'<a href="{url_path}">', f'<a href="{url_path}" aria-current="page">')
 
 
+class StartTags(HTMLParser):
+    """Finds where each start tag of a page is written. Comments and text are not tags."""
+
+    def __init__(self, page: str) -> None:
+        super().__init__()
+        self.line_starts = [0, *(match.end() for match in re.finditer("\n", page))]
+        self.spans: list[tuple[int, int]] = []
+        self.feed(page)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        line, column = self.getpos()
+        start = self.line_starts[line - 1] + column
+        self.spans.append((start, start + len(self.get_starttag_text() or "")))
+
+
+def prefix(address: str, base: str) -> str:
+    """The address under the base, if it starts at the root of this site."""
+    if address.startswith("/") and not address.startswith("//"):
+        return base + address.removeprefix("/")
+    return address
+
+
+def prefix_attribute(match: re.Match[str], base: str) -> str:
+    name, equals, value = match.groups()
+    if not (name in ADDRESS_ATTRIBUTES and equals and value and value[0] in "\"'"):
+        return match.group(0)
+    quote, inner = value[0], value[1:-1]
+    if name == "srcset":
+        inner = CANDIDATE.sub(lambda image: prefix(image.group(1), base) + image.group(2), inner)
+    else:
+        inner = prefix(inner, base)
+    return f"{name}{equals}{quote}{inner}{quote}"
+
+
 def apply_base(page: str, base: str) -> str:
-    """Prefix every link that starts at the root. Links to other hosts and to anchors stay as they are."""
-    return ROOT_LINK.sub(lambda match: f'{match.group(1)}="{base}', page)
+    """Prefix every link and image that starts at the root. Links to other hosts and to anchors stay as they are."""
+    pieces, done = [], 0
+    for start, end in StartTags(page).spans:
+        pieces.append(page[done:start])
+        pieces.append(ATTRIBUTE.sub(lambda match: prefix_attribute(match, base), page[start:end]))
+        done = end
+    return "".join(pieces) + page[done:]
 
 
 def url_path(relative: Path) -> str:
