@@ -244,6 +244,24 @@ class BuildTest(unittest.TestCase):
             with self.subTest(before):
                 self.assertEqual(build.apply_base(before.replace("{}", "/"), "/preview/"), after or before.replace("{}", "/preview/"))
 
+    def test_base_splits_attributes_only_at_the_white_space_of_html(self) -> None:
+        # A no-break space is a character of an unquoted value, not the gap before the next attribute.
+        for before in ('<img alt=\u00a0 srcset="{}a.png 1x">', '<img alt=a\u00a0 src="{}a.png">'):
+            with self.subTest(before):
+                self.assertEqual(
+                    build.apply_base(before.replace("{}", "/"), "/preview/"), before.replace("{}", "/preview/")
+                )
+
+    def test_base_rewrites_only_whole_attribute_names(self) -> None:
+        kept = 'data-href="/a" data-src="/a.png" data-srcset="/a.png 1x" data-poster="/a.png"'
+        self.assertEqual(
+            build.apply_base(f'<img {kept} srcset="/b.png 1x">', "/preview/"),
+            f'<img {kept} srcset="/preview/b.png 1x">',
+        )
+        self.assertEqual(
+            build.apply_base('<use xlink:href="/a.svg#i"/>', "/preview/"), '<use xlink:href="/preview/a.svg#i"/>'
+        )
+
     def test_root_build_keeps_images_as_written(self) -> None:
         self.site.write_picture()
         self.site.build()
