@@ -106,6 +106,39 @@ class BuildTest(unittest.TestCase):
     def test_project_without_page_or_repository_has_no_link(self) -> None:
         self.assertEqual(build.card_link({"slug": "x", "name": "X"}), "")
 
+    def test_repository_without_a_release_tag_links_to_the_repository(self) -> None:
+        link = build.card_link({"slug": "x", "name": "X", "repository": "owner/x"})
+        self.assertEqual(link, '<a class="card-link" href="https://github.com/owner/x">X on GitHub</a>')
+
+    def test_release_tag_links_to_the_repository_at_that_tag(self) -> None:
+        link = build.card_link({"slug": "x", "name": "X", "repository": "owner/x", "release_tag": "v0.3.0"})
+        self.assertEqual(link, '<a class="card-link" href="https://github.com/owner/x/tree/v0.3.0">X on GitHub</a>')
+
+    def test_page_comes_before_the_release_tag(self) -> None:
+        project = {"slug": "x", "name": "X", "page": True, "repository": "owner/x", "release_tag": "v0.3.0"}
+        self.assertEqual(build.card_link(project), '<a class="card-link" href="/x/">About X</a>')
+
+    def test_release_tag_reaches_the_built_page_without_the_base(self) -> None:
+        self.site.write("projects.toml", PROJECTS.replace('"owner/one"', '"owner/one"\nrelease_tag = "1.2.3"'))
+        for base in ("/", "/preview/"):
+            with self.subTest(base):
+                self.site.build(base=base)
+                home = self.site.read("index.html")
+                self.assertIn('href="https://github.com/owner/one/tree/1.2.3">One &amp; Co on GitHub</a>', home)
+                self.assertNotIn('href="https://github.com/owner/one"', home)
+
+    def test_release_tags_that_are_not_a_plain_version_are_refused(self) -> None:
+        for tag in ('"main"', '"HEAD"', '""', '"v0.3"', '"v0.3.0-rc.1"', '"v0.3.0/../.."', '"v0.3.0 "', '"latest"', "0.3", "true"):
+            with self.subTest(tag):
+                self.site.write("projects.toml", PROJECTS.replace('"owner/one"', f'"owner/one"\nrelease_tag = {tag}'))
+                with self.assertRaisesRegex(build.BuildError, "release_tag"):
+                    self.site.build()
+
+    def test_release_tag_needs_a_repository(self) -> None:
+        self.site.write("projects.toml", PROJECTS.replace("page = true", 'page = true\nrelease_tag = "v0.3.0"'))
+        with self.assertRaisesRegex(build.BuildError, "release_tag but no repository"):
+            self.site.build()
+
     def test_bad_project_lists_are_refused(self) -> None:
         for change, message in (
             (('status = "preview"', 'status = "soon"'), "unknown status"),
@@ -170,6 +203,19 @@ class BuildTest(unittest.TestCase):
         self.site.write("_site/stale.html", "old")
         self.site.build()
         self.assertFalse((self.site.out / "stale.html").exists())
+
+
+class ProjectListTest(unittest.TestCase):
+    """The list the site is built from, not a fixture."""
+
+    def test_a_card_with_no_page_links_to_a_release_never_to_the_default_branch(self) -> None:
+        # The default branch describes work that is not released yet, so a project that can be
+        # tried is shown as it was released until it has a page of its own.
+        for project in build.load_projects(ROOT / "projects.toml"):
+            if project["status"] == "in development" or project.get("page"):
+                continue
+            with self.subTest(project["slug"]):
+                self.assertRegex(build.card_link(project), r'href="https://github\.com/[\w.-]+/[\w.-]+/tree/v?\d+\.\d+\.\d+"')
 
 
 class CheckSiteTest(unittest.TestCase):
