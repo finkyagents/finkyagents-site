@@ -5,12 +5,17 @@
 #   summary     one sentence; a summary that starts with "Placeholder" is drawn as unapproved text
 #   page        true once src/pages/<slug>/index.html exists; the card then links to it
 #   repository  owner/name on GitHub, only when the repository is public
+#   release_tag the tag of the repository's latest published release, such as "v1.2.3"; the card then
+#               links to the repository as it was at that release, not to its default branch. Move it
+#               at each release: the README says how. It is not used once page is true
 
 [[project]]
 slug = "finkydeck"
 name = "FinkyDeck"
 status = "preview"
 summary = "FinkyDeck runs coding agents from a GitHub Project board, inside VS Code."
+repository = "finkyagents/finkydeck-vscode"
+release_tag = "v0.3.0"
 
 [[project]]
 slug = "finkyguard"
