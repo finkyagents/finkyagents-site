@@ -18,14 +18,15 @@ import re
 import shutil
 import sys
 import tomllib
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STATUSES = {"available": "Available", "preview": "Preview", "in development": "In development"}
 INCLUDE = re.compile(r"<!-- include: ([a-z0-9-]+) -->")
 FIELD = re.compile(r"\{\{ ([a-z_]+) \}\}")
-ROOT_LINK = re.compile(r"""\b((?:href|src|poster)\s*=\s*["'])/(?!/)""")
-SRCSET = re.compile(r"""\b(srcset\s*=\s*(["']))(.*?)\2""", re.DOTALL)
+# One attribute of a start tag. It is matched whole, so nothing inside a value is read as another one.
+ATTRIBUTE = re.compile(r"""([^\s/>=]+)(\s*=\s*)?("[^"]*"|'[^']*'|[^\s>]+)?""")
 # One image of a srcset: its address, then its descriptor. An address ends at white space, so it may
 # hold commas; only a comma at its end separates it from the next one.
 CANDIDATE = re.compile(r"([^\s,](?:\S*[^\s,])?)([^,]*)")
@@ -135,17 +136,50 @@ def mark_current(page: str, url_path: str) -> str:
     return page.replace(f'<a href="{url_path}">', f'<a href="{url_path}" aria-current="page">')
 
 
+class StartTags(HTMLParser):
+    """Finds where each start tag of a page is written. Comments and text are not tags."""
+
+    def __init__(self, page: str) -> None:
+        super().__init__()
+        self.line_starts = [0, *(match.end() for match in re.finditer("\n", page))]
+        self.spans: list[tuple[int, int]] = []
+        self.feed(page)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        line, column = self.getpos()
+        start = self.line_starts[line - 1] + column
+        self.spans.append((start, start + len(self.get_starttag_text() or "")))
+
+
+def prefix(address: str, base: str) -> str:
+    """The address under the base, if it starts at the root of this site."""
+    if address.startswith("/") and not address.startswith("//"):
+        return base + address.removeprefix("/")
+    return address
+
+
+def prefix_attribute(match: re.Match[str], base: str) -> str:
+    name, equals, value = match.groups()
+    kind = re.search(r"\b(href|src|srcset|poster)$", name)
+    if not (kind and equals and value and value[0] in "\"'"):
+        return match.group(0)
+    quote, inner = value[0], value[1:-1]
+    if kind.group(1) == "srcset":
+        inner = CANDIDATE.sub(lambda image: prefix(image.group(1), base) + image.group(2), inner)
+    else:
+        inner = prefix(inner, base)
+    return f"{name}{equals}{quote}{inner}{quote}"
+
+
 def apply_base(page: str, base: str) -> str:
     """Prefix every link and image that starts at the root. Links to other hosts and to anchors stay as they are."""
-
-    def candidate(match: re.Match[str]) -> str:
-        address, descriptor = match.groups()
-        if address.startswith("/") and not address.startswith("//"):
-            address = base + address.removeprefix("/")
-        return address + descriptor
-
-    page = ROOT_LINK.sub(lambda match: match.group(1) + base, page)
-    return SRCSET.sub(lambda match: match.group(1) + CANDIDATE.sub(candidate, match.group(3)) + match.group(2), page)
+    pieces, done = [], 0
+    for start, end in StartTags(page).spans:
+        pieces.append(page[done:start])
+        pieces.append(ATTRIBUTE.sub(lambda match: prefix_attribute(match, base), page[start:end]))
+        done = end
+    return "".join(pieces) + page[done:]
 
 
 def url_path(relative: Path) -> str:

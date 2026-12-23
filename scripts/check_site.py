@@ -12,6 +12,7 @@ site, and an anchor must name an id on the page it points to. Links to other hos
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 from html.parser import HTMLParser
@@ -38,17 +39,29 @@ def inline_code(tag: str, values: dict[str, str | None]) -> list[str]:
     return found
 
 
+def descriptor_value(descriptor: str) -> tuple[float | str, str] | None:
+    """The number and unit of a descriptor, or None if a browser cannot read it. A width is kept as
+    its digits, so that large ones stay apart; a density too large to be a number is not read."""
+    if not DESCRIPTOR.fullmatch(descriptor):
+        return None
+    number, unit = descriptor[:-1], descriptor[-1]
+    if unit == "w":
+        return number.lstrip("0"), unit
+    density = float(number)
+    return (density, unit) if math.isfinite(density) else None
+
+
 def srcset_problems(descriptors: list[str]) -> list[str]:
     """What is wrong with the descriptors of one srcset: each must be readable, they are all widths
     or all densities, and no value comes twice. An image without one counts as 1x."""
     found = []
-    values: set[tuple[float, str]] = set()
+    values: set[tuple[float | str, str]] = set()
     for descriptor in descriptors:
-        if descriptor and not DESCRIPTOR.fullmatch(descriptor):
+        value = descriptor_value(descriptor or "1x")
+        if value is None:
             found.append(f"srcset has the bad descriptor {descriptor!r}")
             continue
         descriptor = descriptor or "1x"
-        value = (float(descriptor[:-1]), descriptor[-1])
         if value in values:
             found.append(f"srcset has the descriptor {descriptor!r} twice")
         values.add(value)
