@@ -24,7 +24,11 @@ ROOT = Path(__file__).resolve().parent.parent
 STATUSES = {"available": "Available", "preview": "Preview", "in development": "In development"}
 INCLUDE = re.compile(r"<!-- include: ([a-z0-9-]+) -->")
 FIELD = re.compile(r"\{\{ ([a-z_]+) \}\}")
-ROOT_LINK = re.compile(r'\b(href|src)="/(?!/)')
+ROOT_LINK = re.compile(r'\b(href|src|poster)="/(?!/)')
+SRCSET = re.compile(r'\b(srcset=")([^"]*)"')
+# One image of a srcset: its address, then its descriptor. An address ends at white space, so it may
+# hold commas; only a comma at its end separates it from the next one.
+CANDIDATE = re.compile(r"([^\s,](?:\S*[^\s,])?)([^,]*)")
 # A published release is tagged with a plain version. Anything else, such as a branch name or a
 # pre-release, would send readers to something that was never released.
 RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+")
@@ -132,8 +136,16 @@ def mark_current(page: str, url_path: str) -> str:
 
 
 def apply_base(page: str, base: str) -> str:
-    """Prefix every link that starts at the root. Links to other hosts and to anchors stay as they are."""
-    return ROOT_LINK.sub(lambda match: f'{match.group(1)}="{base}', page)
+    """Prefix every link and image that starts at the root. Links to other hosts and to anchors stay as they are."""
+
+    def candidate(match: re.Match[str]) -> str:
+        address, descriptor = match.groups()
+        if address.startswith("/") and not address.startswith("//"):
+            address = base + address.removeprefix("/")
+        return address + descriptor
+
+    page = ROOT_LINK.sub(lambda match: f'{match.group(1)}="{base}', page)
+    return SRCSET.sub(lambda match: f'{match.group(1)}{CANDIDATE.sub(candidate, match.group(2))}"', page)
 
 
 def url_path(relative: Path) -> str:
