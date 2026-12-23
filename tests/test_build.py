@@ -22,6 +22,16 @@ PAGE = """<!doctype html>
 </body>
 </html>
 """
+# Every way a page can name an image or a poster: one candidate or several, with and without a
+# descriptor, over several lines, with a comma inside an address, and on another host.
+PICTURE = """<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/assets/dark.png 1x, /assets/dark-2x.png 2x">
+<img src="/assets/light.png" srcset="/assets/light.png 640w,
+  /assets/light,wide.png 1280w, https://example.com/light.png 1920w" sizes="100vw" alt="">
+</picture>
+<video poster="/assets/poster.png"></video>
+"""
+IMAGES = ("dark.png", "dark-2x.png", "light.png", "light,wide.png", "poster.png")
 CARD = '<li id="{{ slug }}"><h3>{{ name }}</h3><span class="badge-{{ status_class }}">{{ status_label }}</span><p{{ summary_attributes }}>{{ summary }}</p>{{ link }}</li>'
 PROJECTS = """
 [[project]]
@@ -61,6 +71,11 @@ class Site:
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+
+    def write_picture(self, picture: str = PICTURE) -> None:
+        self.write("src/pages/index.html", PAGE.replace("<h1>T</h1>", f"<h1>T</h1>{picture}"))
+        for name in IMAGES:
+            self.write(f"src/assets/{name}", "")
 
     def build(self, base: str = "/", site_url: str = "https://example.org", noindex: bool = False) -> list[str]:
         return build.build(self.src, self.projects, self.out, base, site_url, noindex=noindex)
@@ -168,6 +183,47 @@ class BuildTest(unittest.TestCase):
         self.assertIn('href="https://github.com/owner/one"', home)
         self.assertIn('<link rel="canonical" href="https://example.org/preview/">', home)
 
+    def test_base_prefixes_each_local_image_candidate(self) -> None:
+        self.site.write_picture()
+        self.site.build(base="/preview/")
+        home = self.site.read("index.html")
+        self.assertIn('srcset="/preview/assets/dark.png 1x, /preview/assets/dark-2x.png 2x"', home)
+        self.assertIn(
+            'srcset="/preview/assets/light.png 640w,\n'
+            "  /preview/assets/light,wide.png 1280w, https://example.com/light.png 1920w\"",
+            home,
+        )
+        self.assertIn('<video poster="/preview/assets/poster.png">', home)
+
+    def test_base_leaves_other_candidates_as_they_are(self) -> None:
+        for value in (
+            "https://example.com/a.png 1x, //example.com/b.png 2x",
+            "data:image/png;base64,/AAA 1x",
+            "assets/a.png, ../b.png 2x",
+            "",
+        ):
+            with self.subTest(value):
+                self.assertEqual(build.apply_base(f'<img srcset="{value}">', "/preview/"), f'<img srcset="{value}">')
+        poster = '<video poster="https://example.com/a.png">'
+        self.assertEqual(build.apply_base(poster, "/preview/"), poster)
+
+    def test_base_prefixes_candidates_without_descriptors(self) -> None:
+        for value, expected in (
+            ("/a.png", "/preview/a.png"),
+            ("/a.png, /b.png 2x", "/preview/a.png, /preview/b.png 2x"),
+            ("/a.png 1x,/b.png 2x", "/preview/a.png 1x,/preview/b.png 2x"),
+            ("https://example.com/a.png, /b.png 2x", "https://example.com/a.png, /preview/b.png 2x"),
+        ):
+            with self.subTest(value):
+                self.assertEqual(
+                    build.apply_base(f'<img srcset="{value}">', "/preview/"), f'<img srcset="{expected}">'
+                )
+
+    def test_root_build_keeps_images_as_written(self) -> None:
+        self.site.write_picture()
+        self.site.build()
+        self.assertIn(PICTURE, self.site.read("index.html"))
+
     def test_addresses_are_folders(self) -> None:
         self.assertEqual(build.url_path(Path("index.html")), "/")
         self.assertEqual(build.url_path(Path("two/index.html")), "/two/")
@@ -249,6 +305,55 @@ class CheckSiteTest(unittest.TestCase):
         page.write_text(page.read_text(encoding="utf-8").replace('href="/preview/two/"', 'href="/two/"'), encoding="utf-8")
         self.assertTrue(any("'/two/' leads nowhere" in problem for problem in check_site.check(self.site.out, "/preview/")))
 
+    def test_images_pass_at_the_root_and_under_a_path(self) -> None:
+        self.site.write_picture()
+        self.assertEqual(self.problems(), [])
+        self.assertEqual(self.problems(base="/preview/"), [])
+
+    def test_each_missing_image_is_found(self) -> None:
+        self.site.write_picture(PICTURE.replace('src="/assets/light.png" ', ""))
+        for name in IMAGES:
+            for base in ("/", "/preview/"):
+                with self.subTest(name, base=base):
+                    self.site.build(base=base)
+                    (self.site.out / "assets" / name).unlink()
+                    self.assertEqual(
+                        check_site.check(self.site.out, base),
+                        [f"index.html: link '{base}assets/{name}' leads nowhere"],
+                    )
+
+    def test_image_outside_the_base_is_found(self) -> None:
+        self.site.write_picture()
+        self.site.build(base="/preview/")
+        page = self.site.out / "index.html"
+        built = page.read_text(encoding="utf-8")
+        for name in ("dark-2x.png", "poster.png"):
+            with self.subTest(name):
+                page.write_text(built.replace(f"/preview/assets/{name}", f"/assets/{name}"), encoding="utf-8")
+                self.assertEqual(
+                    check_site.check(self.site.out, "/preview/"),
+                    [f"index.html: link '/assets/{name}' leads nowhere"],
+                )
+
+    def test_bad_image_descriptors_are_found(self) -> None:
+        for descriptor in ("2", "200px", "0w", "1.5w", "-1x", "1x 2x", "1x /assets/dark-2x.png 2x"):
+            with self.subTest(descriptor):
+                self.site.write_picture(f'<img srcset="/assets/dark.png {descriptor}" alt="">')
+                self.assertTrue(any(f"descriptor {descriptor!r}" in problem for problem in self.problems()))
+
+    def test_good_image_descriptors_pass(self) -> None:
+        for descriptor in ("", " 1x", " 1.5x", " .5x", " 640w", "  2x "):
+            with self.subTest(descriptor):
+                self.site.write_picture(f'<img srcset="/assets/dark.png{descriptor}" alt="">')
+                self.assertEqual(self.problems(), [])
+
+    def test_title_of_an_inline_drawing_is_not_a_page_title(self) -> None:
+        drawing = '<svg role="img" aria-labelledby="d"><title id="d">Drawing</title><path d="M0 0"/></svg>'
+        self.site.write_picture(drawing)
+        self.assertEqual(self.problems(), [])
+        self.site.write("src/pages/index.html", PAGE.replace("<title>T</title>", "").replace("<h1>T</h1>", f"<h1>T</h1>{drawing}"))
+        self.assertEqual(self.problems(), ["index.html: 0 <title> elements in <head>, expected 1"])
+
     def test_missing_anchor_is_found(self) -> None:
         self.site.write("src/partials/header.html", '<nav><a href="/#nowhere">X</a></nav>')
         self.assertTrue(any("names an id" in problem for problem in self.problems()))
@@ -256,6 +361,7 @@ class CheckSiteTest(unittest.TestCase):
     def test_structure_problems_are_found(self) -> None:
         for change, message in (
             (("<h1>T</h1>", "<h1>T</h1><h1>U</h1>"), "2 <h1>"),
+            (("<title>T</title>", "<title>T</title><title>U</title>"), "2 <title>"),
             (("<h1>T</h1>", "<h1>T</h1><img src='/assets/site.css'>"), "without alt"),
             (("<h1>T</h1>", "<h1>T</h1><p id='main'></p>"), "used twice"),
             (("<h1>T</h1>", "<h1>T</h1><div><span></div>"), "closes <span>"),
