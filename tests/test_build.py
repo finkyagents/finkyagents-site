@@ -231,6 +231,19 @@ class BuildTest(unittest.TestCase):
                 self.assertEqual(build.apply_base(f"<video {written}>", "/preview/"), f"<video {expected}>")
                 self.assertEqual(build.apply_base(f"<video {written}>", "/"), f"<video {written}>")
 
+    def test_base_rewrites_only_the_attributes_of_start_tags(self) -> None:
+        # Text that only looks like an attribute must neither change nor hide the real one after it.
+        for before, after in (
+            ("""<img alt="Use srcset=' for candidates" srcset='{}a.png 1x'>""", None),
+            ("""<img alt='poster="' poster="{}a.png">""", None),
+            ("""<!-- srcset=' -->\n<img srcset='{}a.png 1x'>""", None),
+            ("""<p>srcset="</p><img\n  title=it's srcset="{}a.png 1x">""", None),
+            ("""<img alt='Write href="/a" or srcset="/b 1x"' src="{}a.png">""", None),
+            ("""<!-- <img src="/a.png"> --><p>src="/a.png"</p>""", """<!-- <img src="/a.png"> --><p>src="/a.png"</p>"""),
+        ):
+            with self.subTest(before):
+                self.assertEqual(build.apply_base(before.replace("{}", "/"), "/preview/"), after or before.replace("{}", "/preview/"))
+
     def test_root_build_keeps_images_as_written(self) -> None:
         self.site.write_picture()
         self.site.build()
@@ -353,6 +366,17 @@ class CheckSiteTest(unittest.TestCase):
             with self.subTest(descriptor):
                 self.site.write_picture(f'<img srcset="/assets/dark.png {descriptor}" alt="">')
                 self.assertTrue(any(f"descriptor {descriptor!r}" in problem for problem in self.problems()))
+
+    def test_densities_too_large_for_a_browser_are_found(self) -> None:
+        for descriptor in ("1e309x", "2e308x", "9" * 400 + "x"):
+            with self.subTest(descriptor[:8]):
+                problems = check_site.srcset_problems([descriptor])
+                self.assertEqual(problems, [f"srcset has the bad descriptor {descriptor!r}"])
+
+    def test_large_widths_are_compared_exactly(self) -> None:
+        self.assertEqual(check_site.srcset_problems(["9007199254740992w", "9007199254740993w"]), [])
+        long = "1" * 5000 + "w"
+        self.assertEqual(check_site.srcset_problems([long, "0" + long]), [f"srcset has the descriptor '0{long}' twice"])
 
     def test_good_image_descriptors_pass(self) -> None:
         for descriptor in ("", " 1x", " 1.5x", " .5x", " 1e0x", " 1.5E+1x", " 20e-1x", " 640w", "  2x "):
