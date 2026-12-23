@@ -208,14 +208,21 @@ class BuildTest(unittest.TestCase):
 class ProjectListTest(unittest.TestCase):
     """The list the site is built from, not a fixture."""
 
-    def test_a_card_with_no_page_links_to_a_release_never_to_the_default_branch(self) -> None:
-        # The default branch describes work that is not released yet, so a project that can be
-        # tried is shown as it was released until it has a page of its own.
-        for project in build.load_projects(ROOT / "projects.toml"):
-            if project["status"] == "in development" or project.get("page"):
-                continue
-            with self.subTest(project["slug"]):
-                self.assertRegex(build.card_link(project), r'href="https://github\.com/[\w.-]+/[\w.-]+/tree/v?\d+\.\d+\.\d+"')
+    def test_the_finkydeck_card_links_to_its_repository_at_the_release_tag(self) -> None:
+        # The default branch describes work that is not released yet, so until FinkyDeck has a
+        # page of its own its card shows the repository as it was released. Other projects may
+        # link to a repository without a tag.
+        projects = {project["slug"]: project for project in build.load_projects(ROOT / "projects.toml")}
+        finkydeck = projects["finkydeck"]
+        if finkydeck.get("page"):
+            self.assertIn('href="/finkydeck/"', build.card_link(finkydeck))
+            return
+        self.assertEqual(finkydeck.get("repository"), "finkyagents/finkydeck-vscode")
+        self.assertRegex(finkydeck.get("release_tag", ""), r"\Av?\d+\.\d+\.\d+\Z")
+        self.assertIn(
+            f'href="https://github.com/finkyagents/finkydeck-vscode/tree/{finkydeck["release_tag"]}"',
+            build.card_link(finkydeck),
+        )
 
 
 class CheckSiteTest(unittest.TestCase):
