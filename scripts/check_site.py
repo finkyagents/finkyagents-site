@@ -22,7 +22,8 @@ from build import CANDIDATE
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 SVG_SHAPES = {"path", "circle", "rect", "line", "polyline", "polygon", "ellipse"}  # written without an end tag
-DESCRIPTOR = re.compile(r"0*[1-9]\d*w|(\d+|\d*\.\d+)x")  # a width in pixels or a pixel density
+# A width in pixels or a pixel density, with numbers as HTML writes them: ASCII digits only.
+DESCRIPTOR = re.compile(r"0*[1-9][0-9]*w|([0-9]+|[0-9]*\.[0-9]+)([eE][+-]?[0-9]+)?x")
 
 
 def inline_code(tag: str, values: dict[str, str | None]) -> list[str]:
@@ -34,6 +35,25 @@ def inline_code(tag: str, values: dict[str, str | None]) -> list[str]:
         found.append("inline script")
     if any(name.startswith("on") for name in values):
         found.append("inline event handler")
+    return found
+
+
+def srcset_problems(descriptors: list[str]) -> list[str]:
+    """What is wrong with the descriptors of one srcset: each must be readable, they are all widths
+    or all densities, and no value comes twice. An image without one counts as 1x."""
+    found = []
+    values: set[tuple[float, str]] = set()
+    for descriptor in descriptors:
+        if descriptor and not DESCRIPTOR.fullmatch(descriptor):
+            found.append(f"srcset has the bad descriptor {descriptor!r}")
+            continue
+        descriptor = descriptor or "1x"
+        value = (float(descriptor[:-1]), descriptor[-1])
+        if value in values:
+            found.append(f"srcset has the descriptor {descriptor!r} twice")
+        values.add(value)
+    if len({unit for _, unit in values}) > 1:
+        found.append("srcset mixes width and density descriptors")
     return found
 
 
@@ -75,13 +95,12 @@ class Page(HTMLParser):
             self.counts["<title> elements in <head>"] += 1
 
     def read_srcset(self, srcset: str) -> None:
-        """Collect the images of a srcset. A browser drops one whose descriptor it cannot read, and a
-        missing comma turns the next image into a part of the descriptor."""
-        for address, rest in CANDIDATE.findall(srcset):
-            descriptor = rest.strip()
-            if descriptor and not DESCRIPTOR.fullmatch(descriptor):
-                self.problems.append(f"line {self.getpos()[0]}: srcset has the bad descriptor {descriptor!r}")
-            self.links.append(address)
+        """Collect the images of a srcset. A browser drops one whose descriptor it cannot read or has
+        already seen, and a missing comma turns the next image into a part of the descriptor."""
+        candidates = CANDIDATE.findall(srcset)
+        self.links += [address for address, _ in candidates]
+        line = self.getpos()[0]
+        self.problems += [f"line {line}: {problem}" for problem in srcset_problems([rest.strip() for _, rest in candidates])]
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)

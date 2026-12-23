@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 STATUSES = {"available": "Available", "preview": "Preview", "in development": "In development"}
 INCLUDE = re.compile(r"<!-- include: ([a-z0-9-]+) -->")
 FIELD = re.compile(r"\{\{ ([a-z_]+) \}\}")
-ROOT_LINK = re.compile(r'\b(href|src|poster)="/(?!/)')
-SRCSET = re.compile(r'\b(srcset=")([^"]*)"')
+ROOT_LINK = re.compile(r"""\b((?:href|src|poster)\s*=\s*["'])/(?!/)""")
+SRCSET = re.compile(r"""\b(srcset\s*=\s*(["']))(.*?)\2""", re.DOTALL)
 # One image of a srcset: its address, then its descriptor. An address ends at white space, so it may
 # hold commas; only a comma at its end separates it from the next one.
 CANDIDATE = re.compile(r"([^\s,](?:\S*[^\s,])?)([^,]*)")
@@ -144,8 +144,8 @@ def apply_base(page: str, base: str) -> str:
             address = base + address.removeprefix("/")
         return address + descriptor
 
-    page = ROOT_LINK.sub(lambda match: f'{match.group(1)}="{base}', page)
-    return SRCSET.sub(lambda match: f'{match.group(1)}{CANDIDATE.sub(candidate, match.group(2))}"', page)
+    page = ROOT_LINK.sub(lambda match: match.group(1) + base, page)
+    return SRCSET.sub(lambda match: match.group(1) + CANDIDATE.sub(candidate, match.group(3)) + match.group(2), page)
 
 
 def url_path(relative: Path) -> str:
