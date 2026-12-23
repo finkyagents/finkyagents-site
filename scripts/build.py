@@ -26,7 +26,10 @@ STATUSES = {"available": "Available", "preview": "Preview", "in development": "I
 INCLUDE = re.compile(r"<!-- include: ([a-z0-9-]+) -->")
 FIELD = re.compile(r"\{\{ ([a-z_]+) \}\}")
 # One attribute of a start tag. It is matched whole, so nothing inside a value is read as another one.
-ATTRIBUTE = re.compile(r"""([^\s/>=]+)(\s*=\s*)?("[^"]*"|'[^']*'|[^\s>]+)?""")
+# Only HTML's own white space parts attributes: a no-break space belongs to the name or value around it.
+ATTRIBUTE = re.compile(r"""([^ \t\n\f\r/>=]+)([ \t\n\f\r]*=[ \t\n\f\r]*)?("[^"]*"|'[^']*'|[^ \t\n\f\r>]+)?""")
+# The attributes that hold an address, by their whole names: a data-src is the page's own data.
+ADDRESS_ATTRIBUTES = {"href", "xlink:href", "src", "srcset", "poster"}
 # One image of a srcset: its address, then its descriptor. An address ends at white space, so it may
 # hold commas; only a comma at its end separates it from the next one.
 CANDIDATE = re.compile(r"([^\s,](?:\S*[^\s,])?)([^,]*)")
@@ -161,11 +164,10 @@ def prefix(address: str, base: str) -> str:
 
 def prefix_attribute(match: re.Match[str], base: str) -> str:
     name, equals, value = match.groups()
-    kind = re.search(r"\b(href|src|srcset|poster)$", name)
-    if not (kind and equals and value and value[0] in "\"'"):
+    if not (name in ADDRESS_ATTRIBUTES and equals and value and value[0] in "\"'"):
         return match.group(0)
     quote, inner = value[0], value[1:-1]
-    if kind.group(1) == "srcset":
+    if name == "srcset":
         inner = CANDIDATE.sub(lambda image: prefix(image.group(1), base) + image.group(2), inner)
     else:
         inner = prefix(inner, base)
