@@ -1,3 +1,4 @@
+import re
 import sys
 import tempfile
 import unittest
@@ -59,6 +60,26 @@ def unmarked_text(element: ET.Element) -> list[str]:
     return [piece.strip() for piece in found if piece.strip()]
 
 
+def rule(styles: str, selector: str) -> str:
+    """What one rule holds between its braces, nested rules included."""
+    opening = styles.index(f"{selector} {{") + len(selector) + 2
+    depth = 1
+    for brace in re.finditer(r"[{}]", styles[opening:]):
+        depth += 1 if brace.group() == "{" else -1
+        if not depth:
+            return styles[opening : opening + brace.start()]
+    raise ValueError(f"the rule for {selector} never closes")
+
+
+def declarations(body: str) -> set[str]:
+    """The declarations of a rule itself, without those of the rules nested in it."""
+    body = re.sub(r"/\*.*?\*/", "", body, flags=re.DOTALL)
+    nested = 1
+    while nested:
+        body, nested = re.subn(r"[^;{}]*\{[^{}]*\}", "", body)
+    return {piece.strip() for piece in body.split(";") if piece.strip()}
+
+
 class StyleGuideComponentsTest(unittest.TestCase):
     """The pieces of a walkthrough, as the style guide shows them in the built site."""
 
@@ -89,10 +110,25 @@ class StyleGuideComponentsTest(unittest.TestCase):
                     self.assertEqual({child.tag for child in element}, {"li"})
                     self.assertTrue(all(text(item) for item in element))
 
-    def test_flow_stays_a_list_without_its_markers(self) -> None:
-        # Safari does not announce a list whose markers are styled away, unless it has the role.
-        for element in self.shown("flow"):
-            self.assertEqual(element.get("role"), "list")
+    def test_flow_order_is_told_by_numbers_which_survive_wrapping(self) -> None:
+        flow = rule(self.styles, ".flow")
+        self.assertNotIn("list-style: none", flow)
+        # A box laid out as anything but a list item has no number.
+        self.assertIn("display: list-item", declarations(rule(flow, "li")))
+
+    def test_flow_draws_arrows_only_where_the_stages_form_a_column(self) -> None:
+        # In a row that wraps, the arrow of a row's last box would point at nothing.
+        flow = rule(self.styles, ".flow")
+        column = rule(flow, "@media (width < 41rem)")
+        self.assertIn("flex-direction: column", declarations(column))
+        self.assertIn("::after", column)
+        self.assertNotIn("::after", flow.replace(column, ""))
+
+    def test_a_step_holds_a_command(self) -> None:
+        commands = [code for element in self.shown("steps") for code in element.findall("li/div/pre/code")]
+        self.assertTrue(commands)
+        for command in commands:
+            self.assertTrue(text(command))
 
     def test_step_that_waits_for_the_reader_says_so_in_words(self) -> None:
         marked = [item for element in self.shown("flow") for item in element if "flow-you" in classes(item)]
@@ -110,6 +146,23 @@ class StyleGuideComponentsTest(unittest.TestCase):
                     self.assertTrue(image.get("alt", "").strip())
                     self.assertTrue(image.get("src", "").startswith("/assets/"))
                     self.assertTrue(image.get("width") and image.get("height"))
+
+    def test_figure_has_a_picture_for_each_theme(self) -> None:
+        for element in self.shown("figure"):
+            sources = {
+                theme: {image.get("src") for image in element.findall(".//img") if theme in classes(image)}
+                for theme in ("only-light", "only-dark")
+            }
+            self.assertTrue(sources["only-light"] and sources["only-dark"], sources)
+            self.assertFalse(sources["only-light"] & sources["only-dark"], sources)
+
+    def test_wide_table_scrolls_in_its_region_and_the_caption_stays(self) -> None:
+        region = declarations(rule(self.styles, ".table-scroll"))
+        self.assertLessEqual({"overflow-x: auto", "container-type: inline-size"}, region)
+        table = rule(self.styles, ".table")
+        # Without a least width the columns would squeeze instead of scrolling.
+        self.assertIn("min-width: 40rem", declarations(table))
+        self.assertLessEqual({"position: sticky", "left: 0", "width: 100cqi"}, declarations(rule(table, "caption")))
 
     def test_table_region_is_reached_by_keyboard_and_named_by_the_caption(self) -> None:
         for region in self.shown("table-scroll"):
