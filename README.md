@@ -48,8 +48,9 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
 3. Set `docs_fallback` to the release's docs folder, `https://github.com/<repository>/tree/<release_tag>/docs`.
    The build refuses any other address. If the release has no such folder, remove the key; the page then
    has no docs link.
-4. Read the project's page against the release: its requirements, steps, limits and quoted names. Copy
-   its pictures again from the release's `docs/images/` into `src/assets/img/<slug>/`, unchanged.
+4. Read the project's page against the release: its requirements, steps, limits and quoted names, and its
+   pictures in `src/assets/img/<slug>/` against the release's `docs/images/`. A picture drawn for the page,
+   such as FinkyDeck's task page, is drawn again where the release has changed what it shows.
 5. Run `sh scripts/check.sh`, then open the card's link and the page's links in a private window to see
    that they answer without signing in.
 
