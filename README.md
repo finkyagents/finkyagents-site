@@ -4,6 +4,8 @@ The source of [finkyagents.ai](https://finkyagents.ai), the home of the Finky op
 
 Plain HTML, CSS and one small JavaScript file. A standard-library Python script joins the shared
 header and footer into each page; there is no framework and no package to install for the site itself.
+Project docs have a theme of their own, rendered by Zensical; see [docs-theme](docs-theme/README.md).
+They are not part of the published site yet.
 
 ## Build and preview
 
@@ -23,6 +25,8 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `src/assets/` | Stylesheets, the script, fonts and images, copied as they are. |
 | `projects.toml` | The projects and their status. The cards on the home page are built from it. |
 | `scripts/build.py` | The build. Output goes to `_site/`, which is not committed. |
+| `docs-theme/` | The theme and the renderer's configuration for project docs. |
+| `scripts/build_docs.py` | Renders one project's docs into a built site. The deploy does not use it yet. |
 | `scripts/check.sh` | The gate: lint, type check, tests, and a check of the built pages and their links. |
 
 ## Moving a card to a new release
@@ -52,7 +56,7 @@ no longer used.
 sh scripts/check.sh
 ```
 
-It needs [uv](https://docs.astral.sh/uv/), which installs the pinned `ruff` and `ty`.
+It needs [uv](https://docs.astral.sh/uv/), which installs the pinned `ruff`, `ty` and `zensical`.
 
 ## Licence
 

@@ -1,0 +1,22 @@
+{#- The site's one template override; README.md in the folder above says what it relies on. -#}
+{% extends "base.html" %}
+{% set hub = config.extra.hub_url %}
+{% block extrahead %}
+  {% if config.extra.noindex %}<meta name="robots" content="noindex">{% endif %}
+  <link rel="stylesheet" href="{{ hub }}assets/css/tokens.css">
+  <link rel="stylesheet" href="{{ hub }}assets/css/docs.css">
+{% endblock %}
+{% block header %}
+  <nav class="finky-bar md-grid" aria-label="Main">
+    <a class="finky-logo" href="{{ hub }}">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="{{ hub }}assets/img/logo-dark.png">
+        <img src="{{ hub }}assets/img/logo-light.png" alt="FinkyAgents" width="526" height="64">
+      </picture>
+    </a>
+    <a href="{{ hub }}#projects">Projects</a>
+    <a href="{{ config.extra.product_url }}">About {{ config.site_name | e }}</a>
+    <a href="{{ config.extra.release_url }}">{{ config.extra.release_tag }} on GitHub</a>
+  </nav>
+  {{ super() }}
+{% endblock %}

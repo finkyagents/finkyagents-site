@@ -1,0 +1,119 @@
+/* Project docs: the site's colours and fonts on the renderer's --md-* variables, and the bar above
+   the renderer's header. Loaded after tokens.css and the renderer's own styles. The pages set no
+   colour scheme, so light-dark() in the tokens follows the visitor's system, with or without scripts. */
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter-variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../fonts/jetbrains-mono-variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  --md-text-font: var(--font-sans);
+  --md-code-font: var(--font-mono);
+
+  --md-default-fg-color: var(--foreground);
+  --md-default-fg-color--light: var(--muted-foreground);
+  --md-default-fg-color--lighter: color-mix(in oklch, var(--muted-foreground), transparent 50%);
+  --md-default-fg-color--lightest: var(--border);
+  --md-default-bg-color: var(--background);
+  --md-default-bg-color--light: color-mix(in oklch, var(--background), transparent 10%);
+  --md-accent-fg-color: var(--link);
+  --md-accent-fg-color--transparent: color-mix(in oklch, var(--link), transparent 90%);
+  --md-typeset-a-color: var(--link);
+  --md-typeset-mark-color: color-mix(in oklch, var(--warning), transparent 65%);
+  --md-typeset-table-color: var(--border);
+  --md-typeset-table-color--light: var(--muted);
+
+  --md-code-fg-color: var(--foreground);
+  --md-code-bg-color: var(--muted);
+  --md-code-bg-color--light: color-mix(in oklch, var(--muted), transparent 10%);
+  --md-code-bg-color--lighter: color-mix(in oklch, var(--muted), transparent 60%);
+  --md-code-hl-keyword-color: var(--link);
+  --md-code-hl-function-color: var(--link);
+  --md-code-hl-constant-color: var(--link);
+  --md-code-hl-special-color: var(--link);
+  --md-code-hl-number-color: var(--link);
+  --md-code-hl-string-color: color-mix(in oklch, var(--success), var(--foreground) 55%);
+
+  /* The search box puts each of these inside its own colour function, next to an opacity, so they are
+     written as the channels of a token and not as a colour. */
+  --color-foreground: from var(--foreground) r g b;
+  --color-background: from var(--card) r g b;
+  --color-background-subtle: from var(--muted) r g b;
+  --color-backdrop: from var(--background) r g b;
+}
+
+.finky-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.8rem;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.7rem;
+  font-weight: 500;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.2rem;
+    color: var(--muted-foreground);
+
+    &:hover {
+      color: var(--foreground);
+    }
+  }
+
+  .finky-logo {
+    margin-inline-end: auto;
+  }
+
+  img {
+    width: auto;
+    height: 1.2rem;
+  }
+}
+
+/* The site's focus ring, also where the renderer waits for its script to mark the focused element. */
+:root :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The copy buttons are drawn in the renderer's faintest line colour, too pale to find. */
+.md-code__button {
+  color: var(--muted-foreground);
+}
+
+/* On a narrow screen the page's contents are a closed box whose links still take focus: open it then. */
+.md-sidebar--secondary .md-sidebar__inner:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Below this width the guide's navigation is a drawer. The renderer's script makes its label a button;
+   without the script the checkbox behind it takes the focus, and a closed drawer keeps its links out. */
+@media (max-width: 76.234375em) {
+  .no-js #__drawer {
+    position: fixed;
+    display: block;
+    opacity: 0;
+  }
+
+  .no-js #__drawer:focus-visible ~ .md-header .md-header__button[for="__drawer"] {
+    outline: 2px solid var(--focus);
+  }
+
+  .no-js .md-sidebar--primary .md-nav__toggle:is(:checked, .md-toggle--indeterminate) ~ .md-nav {
+    visibility: inherit;
+  }
+}

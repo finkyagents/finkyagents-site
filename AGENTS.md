@@ -29,6 +29,9 @@ Run `sh scripts/check.sh` before every commit; it must exit 0. It runs:
   content policy of `default-src 'self'`. Icons are inline SVG elements.
 - Colours come from the variables in `src/assets/css/tokens.css`; a stylesheet does not write a
   colour value of its own.
+- Project docs are rendered by Zensical with the theme in `docs-theme/`; its README says what the theme
+  relies on. The renderer writes inline scripts, so `check_site.py` refuses docs pages and the published
+  site has none.
 - `/styleguide/` shows every component. A new component is added there too.
 
 ## Wording
