@@ -79,8 +79,8 @@ The command drops the comment at the top of the file; put it back. Then:
   section of the menu; they all start unfolded. On the narrow screen the menu is the theme's own
   disclosure. The pages, the page's contents and the links work.
 - Images on another host do not show. Keep them in the `docs/` folder.
-- The colour follows the visitor's system. There is no switch: the renderer's own one leaves the page
-  light when scripts are off. Images marked `#only-light` and `#only-dark` both show.
+- The pages are light only, whatever the visitor's system asks for, and have no switch. Images marked
+  `#only-light` and `#only-dark` both show.
 - The tints and the icons of admonitions are the renderer's own colours, not the site's.
 - The search box and most tints need a browser that knows `light-dark()` and relative colours.
 - Pages are listed in the order of their file names.

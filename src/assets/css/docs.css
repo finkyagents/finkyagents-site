@@ -1,6 +1,5 @@
 /* Project docs: the site's colours and fonts on the renderer's --md-* variables, and the bar above
-   the renderer's header. Loaded after tokens.css and the renderer's own styles. The pages set no
-   colour scheme, so light-dark() in the tokens follows the visitor's system, with or without scripts. */
+   the renderer's header. Loaded after tokens.css and the renderer's own styles. */
 @font-face {
   font-family: "Inter";
   src: url("../fonts/inter-variable.woff2") format("woff2");
@@ -16,6 +15,8 @@
 }
 
 :root {
+  color-scheme: light; /* docs have no dark version; this picks the light side of every token */
+
   --md-text-font: var(--font-sans);
   --md-code-font: var(--font-mono);
 
@@ -26,7 +27,7 @@
   --md-default-bg-color: var(--background);
   --md-default-bg-color--light: color-mix(in oklch, var(--background), transparent 10%);
   --md-accent-fg-color: var(--link);
-  /* Text and icons on the accent; the renderer's own is white in both themes. */
+  /* Text and icons on the accent. */
   --md-accent-bg-color: var(--background);
   --md-accent-bg-color--light: color-mix(in oklch, var(--background), transparent 30%);
   --md-accent-fg-color--transparent: color-mix(in oklch, var(--link), transparent 90%);
