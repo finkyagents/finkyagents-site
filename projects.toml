@@ -3,17 +3,13 @@
 #   name        as written on the card
 #   status      "available", "preview" or "in development"
 #   summary     one sentence; a summary that starts with "Placeholder" is drawn as unapproved text
-#   page        true once src/pages/<slug>/index.html exists and its text is approved; the card then links
-#               to it. Until then the page is a draft that nothing leads to
+#   page        true once src/pages/<slug>/index.html exists and its text is approved; the card links to it
 #   repository  owner/name on GitHub, only when the repository is public
 #   release_tag the tag of the repository's latest published release, such as "v1.2.3"; the card then
 #               links to the repository as it was at that release, not to its default branch. Move it
-#               at each release: the README says how. The project's page takes its version, its commands
-#               and its links from the tag too
-#   docs_fallback  the docs folder of the repository at release_tag, written out once the address has been
-#               opened signed out; the project's page links to it. Left out, the page has no docs link
-#   logo        the product's image, such as "/assets/img/name/logo.svg", square and only when it has been
-#               released; it stands beside the name on the card and on the project's page
+#               at each release: the README says how. The project's page takes its version and links from it
+#   docs_fallback  the repository's docs folder at release_tag, opened signed out first; optional
+#   logo        a released, square image of this site, shown beside the name on the card and page; optional
 
 [[project]]
 slug = "finkydeck"

@@ -323,12 +323,13 @@ class ProjectPageTest(unittest.TestCase):
         self.site.build(base=base)
         return self.site.read("two/index.html").split("<p>")[1].split("</p>")[0]
 
-    def test_page_names_the_project_its_status_and_its_release(self) -> None:
+    def test_page_names_the_project_and_only_what_it_has(self) -> None:
         self.site.write("projects.toml", self.RELEASED)
         fields = "{{ name }}|{{ status_label }}|{{ repository }}|{{ release_tag }}|{{ release_version }}"
         self.assertEqual(self.page(fields), "Two|Preview|owner/two|v1.2.3|1.2.3")
-
-    def test_page_cannot_name_a_release_the_project_does_not_have(self) -> None:
+        self.site.write("projects.toml", PROJECTS)
+        self.assertEqual(self.page("{{ logo }}{{ docs_link }}"), "")
+        self.assertNotIn("<img", self.site.read("index.html"))
         with self.assertRaisesRegex(build.BuildError, "release_tag"):
             self.page("{{ release_tag }}")
 
@@ -357,10 +358,6 @@ class ProjectPageTest(unittest.TestCase):
         self.site.write("src/assets/img/two.svg", "<svg/>")
         self.site.build(base="/preview/")
         self.assertEqual(check_site.check(self.site.out, "/preview/"), [])
-
-    def test_project_without_a_logo_or_docs_shows_no_image_or_link(self) -> None:
-        self.assertEqual(self.page("{{ logo }}{{ docs_link }}"), "")
-        self.assertNotIn("<img", self.site.read("index.html"))
 
     def test_logos_that_are_not_an_image_of_this_site_are_refused(self) -> None:
         for value in ('""', "true", '"two.svg"', '"//example.org/assets/img/two.svg"', '"https://example.org/two.svg"', '"/assets/img/../two.svg"', '"/assets/img/two.html"'):

@@ -37,8 +37,10 @@ class FinkyDeckPageTest(unittest.TestCase):
             if path.parent.name != "finkydeck":
                 self.assertNotIn('href="/finkydeck/', path.read_text(encoding="utf-8"), path.name)
 
-    def test_no_wording_is_left_as_a_placeholder(self) -> None:
+    def test_no_placeholder_wording_and_no_branch_name_is_promised(self) -> None:
         self.assertNotIn("placeholder", self.source.lower())
+        # The name takes a prefix the reader can set, and a title unless the repository is public.
+        self.assertNotIn("deck/<id>", text(self.main))
 
     def test_the_first_task_link_leads_to_submitting_and_reviewing_a_task(self) -> None:
         target = next(link.get("href", "") for link in self.main.iter("a") if text(link) == "Your first task")
@@ -46,10 +48,6 @@ class FinkyDeckPageTest(unittest.TestCase):
         steps = " ".join(text(step) for step in next(section.iter("ol")))
         for part in ("title", "What should the agent do?", "Add to queue", "Accept: open pull request"):
             self.assertIn(part, steps)
-
-    def test_no_branch_name_is_promised(self) -> None:
-        # The name takes a prefix the reader can set, and a title unless the repository is public.
-        self.assertNotIn("deck/<id>", text(self.main))
 
     def test_every_link_to_the_repository_names_the_release(self) -> None:
         tag = self.project["release_tag"]
