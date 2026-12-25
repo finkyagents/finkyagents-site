@@ -1,0 +1,99 @@
+"""Render one project's docs folder with the theme in docs-theme/ and put it into a built site.
+
+    python scripts/build_docs.py --project finkydeck --tag v1.2.3 --docs FOLDER [--site _site]
+                                 [--base /name/ --site-url URL] [--noindex]
+
+The folder holds Markdown and raster images, with an index.md. The pages go to docs/<project>/ of the
+site; --base, --site-url and --noindex must be the ones the site itself was built with. The pages carry
+the renderer's inline scripts, which check_site.py refuses: the published site does not include them.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from build import RELEASE_TAG, ROOT, BuildError, fill, load_projects
+
+THEME = ROOT / "docs-theme"
+
+
+def configuration(project: dict, tag: str, base: str, site_url: str, noindex: bool) -> str:
+    """The renderer's configuration for one project."""
+    if not (base.startswith("/") and base.endswith("/")):
+        raise BuildError("--base must start and end with a slash")
+    if not RELEASE_TAG.fullmatch(tag):
+        raise BuildError(f"{tag!r} is not a release tag such as v1.2.3")
+    if not project.get("repository"):
+        raise BuildError(f"{project['name']} has no repository for its docs to link to")
+    slug = project["slug"]
+    values = {
+        "site_url": f"{site_url.rstrip('/')}{base}docs/{slug}/",
+        "name": project["name"],
+        "overrides": str(THEME / "overrides"),
+        "favicon": f"{base}assets/img/favicon.png",
+        "hub_url": base,
+        # The project's own page, or its card on the home page until it has one.
+        "product_url": f"{base}{slug}/" if project.get("page") else f"{base}#{slug}",
+        "release_tag": tag,
+        "release_url": f"https://github.com/{project['repository']}/tree/{tag}",
+        "noindex": noindex,
+    }
+    # A JSON string or boolean is written the same way in TOML.
+    fields = {name: json.dumps(value, ensure_ascii=False) for name, value in values.items()}
+    return fill((THEME / "zensical.toml").read_text(encoding="utf-8"), fields)
+
+
+def build_docs(project: dict, tag: str, docs: Path, site: Path, base: str, site_url: str, noindex: bool = False) -> Path:
+    """Render the docs into the site and return their folder there."""
+    config = configuration(project, tag, base, site_url, noindex or base != "/")
+    # The copy would follow a link and publish a file of the machine that builds.
+    if links := [str(path) for path in (docs, *docs.rglob("*")) if path.is_symlink()]:
+        raise BuildError(f"symbolic link in the docs: {', '.join(links)}")
+    if not (docs / "index.md").is_file():
+        raise BuildError(f"{docs}: no index.md, the page the docs start on")
+    # A failed strict build leaves half a site behind, so only a finished one is copied out.
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        shutil.copytree(docs, work / "docs")
+        (work / "zensical.toml").write_text(config, encoding="utf-8")
+        command = [sys.executable, "-I", "-m", "zensical", "build", "--clean", "--strict"]
+        run = subprocess.run(command, cwd=work, capture_output=True, text=True, encoding="utf-8")  # noqa: S603  a fixed command
+        if run.returncode:
+            raise BuildError(f"the docs of {project['name']} do not build:\n{run.stdout}{run.stderr}")
+        target = site / "docs" / project["slug"]
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(work / "site", target)
+    return target
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Render a project's docs into a built site.")
+    parser.add_argument("--project", required=True, help="slug of the project in projects.toml")
+    parser.add_argument("--tag", required=True, help="the release the docs were taken from")
+    parser.add_argument("--docs", type=Path, required=True, help="folder with the project's Markdown and images")
+    parser.add_argument("--site", type=Path, default=ROOT / "_site", help="the built site (default: _site)")
+    parser.add_argument("--base", default="/", help="path the site is served under, with both slashes (default: /)")
+    parser.add_argument("--site-url", default="https://finkyagents.ai", help="scheme and host of the site")
+    parser.add_argument("--noindex", action="store_true", help="ask search engines not to index any page")
+    args = parser.parse_args(argv)
+    try:
+        projects = {project["slug"]: project for project in load_projects(ROOT / "projects.toml")}
+        if args.project not in projects:
+            raise BuildError(f"projects.toml has no project {args.project!r}")
+        project = projects[args.project]
+        target = build_docs(project, args.tag, args.docs, args.site, args.base, args.site_url, args.noindex)
+    except BuildError as error:
+        print(f"build_docs: {error}", file=sys.stderr)
+        return 1
+    print(f"build_docs: wrote {target}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

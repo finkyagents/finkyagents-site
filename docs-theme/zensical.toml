@@ -1,0 +1,33 @@
+# The renderer's configuration, the same for every project. scripts/build_docs.py fills in the marked
+# values for one project; a project's repository holds no configuration of its own.
+[project]
+site_url = {{ site_url }}
+site_name = {{ name }}
+
+[project.theme]
+custom_dir = {{ overrides }}
+favicon = {{ favicon }}
+font = false  # the renderer would load its fonts from Google; docs.css names the site's own
+features = [
+  "content.code.copy", "navigation.expand", "navigation.footer", "navigation.indexes", "navigation.path",
+  "navigation.sections", "navigation.top", "search.highlight",
+]
+
+# Listing the extensions leaves out the renderer's defaults, among them Mermaid diagrams, whose
+# script comes from another host.
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
+
+[project.extra]
+hub_url = {{ hub_url }}
+product_url = {{ product_url }}
+release_tag = {{ release_tag }}
+release_url = {{ release_url }}
+noindex = {{ noindex }}
