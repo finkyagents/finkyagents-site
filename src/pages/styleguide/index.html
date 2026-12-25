@@ -95,6 +95,14 @@
     </div>
   </section>
 
+  <section class="section" aria-labelledby="product-title">
+    <div class="container stack">
+      <h2 id="product-title">Product name</h2>
+      <div class="product-name"><img class="product-logo" src="/assets/img/favicon.png" alt="" width="64" height="64"><h3>With a logo</h3></div>
+      <div class="product-name"><h3>Without a logo</h3></div>
+    </div>
+  </section>
+
   <section class="section" aria-labelledby="field-title">
     <div class="container stack">
       <h2 id="field-title">Blue field</h2>
@@ -105,6 +113,7 @@
     <div class="container stack">
       <p class="notice">A notice</p>
       <p class="hero-title">Headline on the field</p>
+      <div class="product-name"><img class="product-logo" src="/assets/img/favicon.png" alt="" width="64" height="64"><p class="hero-title">Name</p></div>
       <p class="text-lead">Lead text on the field.</p>
       <div class="button-row">
         <a class="button button-primary" href="#field-title">Primary</a>
@@ -118,10 +127,7 @@
       <h2 id="terminal-title">Terminal block</h2>
       <div class="terminal">
         <pre><code>echo "sample command"</code></pre>
-        <button class="icon-button" type="button" data-copy aria-label="Copy the command" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
-        </button>
-        <span class="visually-hidden" role="status" data-copy-status></span>
+        <!-- include: copy-button -->
       </div>
     </div>
   </section>

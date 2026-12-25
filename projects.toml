@@ -3,11 +3,14 @@
 #   name        as written on the card
 #   status      "available", "preview" or "in development"
 #   summary     one sentence; a summary that starts with "Placeholder" is drawn as unapproved text
-#   page        true once src/pages/<slug>/index.html exists; the card then links to it
+#   page        true once src/pages/<slug>/index.html exists and its text is approved; the card links to it
 #   repository  owner/name on GitHub, only when the repository is public
 #   release_tag the tag of the repository's latest published release, such as "v1.2.3"; the card then
 #               links to the repository as it was at that release, not to its default branch. Move it
-#               at each release: the README says how. The card does not use it once page is true
+#               at each release: the README says how. The card does not use it once page is true; the
+#               project's page takes its version and links from it
+#   docs_fallback  the repository's docs folder at release_tag, opened signed out first; optional
+#   logo        a released, square image of this site, shown beside the name on the card and page; optional
 #   guides      Markdown files of the repository as of release_tag, for /llms.txt: each has the title the
 #               file or its section has there, and a path, with #heading for a section. List only what
 #               that release has
@@ -19,6 +22,7 @@ status = "preview"
 summary = "FinkyDeck runs coding agents from a GitHub Project board, inside VS Code."
 repository = "finkyagents/finkydeck-vscode"
 release_tag = "v0.3.0"
+docs_fallback = "https://github.com/finkyagents/finkydeck-vscode/tree/v0.3.0/docs"
 guides = [
   { title = "Get started", path = "vscode/README.md#get-started" },
   { title = "Public code, private issues", path = "docs/public-private.md" },

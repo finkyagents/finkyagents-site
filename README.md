@@ -34,7 +34,8 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 
 A project with a `release_tag` in `projects.toml` and no page of its own has a card that links to
 its repository as it was at that release: `https://github.com/<repository>/tree/<release_tag>`.
-The link does not follow new releases by itself. After a project publishes a release:
+The project's own page takes its version, install command and links from the same tag, and its docs link
+from `docs_fallback`. Nothing follows new releases by itself. After a project publishes a release:
 
 1. Read the tag of its latest release, which is never a draft or a pre-release:
 
@@ -45,12 +46,18 @@ The link does not follow new releases by itself. After a project publishes a rel
    `https://github.com/finkyagents/finkydeck-vscode/releases/latest` redirects to the same tag.
 2. Set `release_tag` to it in `projects.toml`. The build refuses anything but a plain version tag
    such as `v1.2.3`, so a branch name or a pre-release tag cannot be linked.
-3. Bring the project's `guides` in line with that release: `/llms.txt` links to each of them at
+3. Set `docs_fallback` to the release's docs folder, `https://github.com/<repository>/tree/<release_tag>/docs`.
+   The build refuses any other address. If the release has no such folder, remove the key; the page then
+   has no docs link.
+4. Bring the project's `guides` in line with that release: `/llms.txt` links to each of them at
    `release_tag`. Add the guides that are new in it, take out those that are gone, and keep the
    titles the files have there. A guide that is only on the default branch waits for its release.
-4. Run `sh scripts/check.sh`, then open the card's link in a private window to see that it
-   answers without signing in.
-5. Ask for each guide without signing in. Every line must start with `200`:
+5. Read the project's page against the release: its requirements, steps, limits and quoted names, and its
+   pictures in `src/assets/img/<slug>/` against the release's `docs/images/`. A picture drawn for the page,
+   such as FinkyDeck's task page, is drawn again where the release has changed what it shows.
+6. Run `sh scripts/check.sh`, then open the card's link and the page's links in a private window to see
+   that they answer without signing in.
+7. Ask for each guide without signing in. Every line must start with `200`:
 
    ```sh
    python3 scripts/build.py
@@ -59,8 +66,11 @@ The link does not follow new releases by itself. After a project publishes a rel
    done
    ```
 
-Once the project has a page and `page = true`, the card links to that page; `/llms.txt` still links to
-the guides at `release_tag`.
+Once the text of the project's page is approved and `page = true`, the card links to that page;
+`/llms.txt` still links to the guides at `release_tag`. Until then the page is a draft: it asks not to
+be indexed, and no other page links to it.
+
+A project's `logo` is one image for the card and the page. It is added only once a release holds it.
 
 ## Checks
 

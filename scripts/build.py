@@ -1,5 +1,5 @@
 """Build the site into _site/: copy the assets, join the partials into the pages, fill the project
-cards from projects.toml, and write sitemap.xml, robots.txt and llms.txt.
+cards and the project pages from projects.toml, and write sitemap.xml, robots.txt and llms.txt.
 
     python scripts/build.py                                  the site as served at its own domain
     python scripts/build.py --base /name/ --site-url URL     the same site under a path of another host
@@ -38,6 +38,8 @@ CANDIDATE = re.compile(r"([^\s,](?:\S*[^\s,])?)([^,]*)")
 # A published release is tagged with a plain version. Anything else, such as a branch name or a
 # pre-release, would send readers to something that was never released.
 RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+")
+# An image of this site: a picture of another host would be refused by the pages' content policy.
+LOGO = re.compile(r"/assets/img/(?:[\w-]+/)*[\w-]+\.(?:svg|png|webp)")
 # A Markdown file of a repository and, after a #, one of its headings. No part of the path starts with a
 # dot, so the address cannot climb out of the release it is put under.
 GUIDE_PATH = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*\.md(#[\w-]+)?", re.ASCII)
@@ -65,6 +67,9 @@ def load_projects(path: Path) -> list[dict]:
         if project["status"] not in STATUSES:
             raise BuildError(f"projects.toml: {project['name']} has the unknown status {project['status']!r}")
         check_repository(project)
+        check_docs_fallback(project)
+        if "logo" in project and not (isinstance(project["logo"], str) and LOGO.fullmatch(project["logo"])):
+            raise BuildError(f"projects.toml: logo {project['logo']!r} must be an image under /assets/img/")
         check_guides(project)
     return projects
 
@@ -81,6 +86,18 @@ def check_repository(project: dict) -> None:
         raise BuildError(f"projects.toml: {project['name']} has a release_tag but no repository")
     if not (isinstance(tag, str) and RELEASE_TAG.fullmatch(tag)):
         raise BuildError(f"projects.toml: release_tag {tag!r} must be a version tag such as v1.2.3")
+
+
+def check_docs_fallback(project: dict) -> None:
+    """Refuse an address that is not the docs folder of the project's release. The whole address is
+    written down, so moving release_tag alone stops the build until the new one has been looked at."""
+    if "docs_fallback" not in project:
+        return
+    if "release_tag" not in project:
+        raise BuildError(f"projects.toml: {project['name']} has a docs_fallback but no release_tag")
+    address = f"https://github.com/{project['repository']}/tree/{project['release_tag']}/docs"
+    if project["docs_fallback"] != address:
+        raise BuildError(f"projects.toml: docs_fallback {project['docs_fallback']!r} must be {address}")
 
 
 def check_guides(project: dict) -> None:
@@ -121,6 +138,28 @@ def card_link(project: dict) -> str:
     return ""
 
 
+def project_values(project: dict) -> dict[str, str]:
+    """What the card and the project's page both show. A project without a logo shows no image."""
+    logo = project.get("logo")
+    return {
+        "name": html.escape(project["name"]),
+        "status_class": project["status"].replace(" ", "-"),
+        "status_label": STATUSES[project["status"]],
+        "logo": f'<img class="product-logo" src="{logo}" alt="" width="64" height="64">' if logo else "",
+    }
+
+
+def page_values(project: dict, partials: dict[str, str]) -> dict[str, str]:
+    """What the project's page can name. The release is there only when the project has one, so a page
+    that names a release it does not have stops the build."""
+    values = {**project_values(project), "docs_link": ""}
+    if tag := project.get("release_tag"):
+        values |= {"repository": project["repository"], "release_tag": tag, "release_version": tag.removeprefix("v")}
+    if address := project.get("docs_fallback"):
+        values["docs_link"] = fill(partials["docs-link"], {**values, "docs_url": address}).strip()
+    return values
+
+
 def render_cards(template: str, projects: list[dict]) -> str:
     cards = []
     for project in projects:
@@ -129,10 +168,8 @@ def render_cards(template: str, projects: list[dict]) -> str:
             fill(
                 template,
                 {
+                    **project_values(project),
                     "slug": project["slug"],
-                    "name": html.escape(project["name"]),
-                    "status_class": project["status"].replace(" ", "-"),
-                    "status_label": STATUSES[project["status"]],
                     "summary": html.escape(project["summary"]),
                     "summary_attributes": ' class="placeholder"' if placeholder else "",
                     "link": card_link(project),
@@ -212,7 +249,7 @@ def url_path(relative: Path) -> str:
 
 
 def render_page(
-    source: str, path: str, partials: dict[str, str], cards: str, base: str, site_url: str, noindex: bool
+    source: str, path: str, partials: dict[str, str], cards: str, values: dict[str, str], base: str, noindex: bool
 ) -> str:
     page = expand_includes(source, partials).replace("<!-- projects -->", cards)
     page = mark_current(page, path)
@@ -220,7 +257,7 @@ def render_page(
         if CHARSET not in page:
             raise BuildError(f"{path}: no {CHARSET} to put the preview's noindex after")
         page = page.replace(CHARSET, f"{CHARSET}\n{NOINDEX}", 1)
-    page = fill(page, {"canonical": f"{site_url}{base}{path.removeprefix('/')}"})
+    page = fill(page, values)
     page = apply_base(page, base)
     if "<!-- include" in page or "<!-- projects" in page:
         raise BuildError(f"{path}: an include comment was left in the page")
@@ -241,6 +278,7 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
     partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
     projects = load_projects(projects_file)
     cards = render_cards(partials.pop("project-card"), projects)
+    values = {f"/{project['slug']}/": page_values(project, partials) for project in projects}
 
     if out.exists():
         shutil.rmtree(out)
@@ -250,15 +288,17 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
     for source in sorted((src / "pages").rglob("*.html")):
         relative = source.relative_to(src / "pages")
         path = url_path(relative)
+        address = f"{site_url}{base}{path.removeprefix('/')}"
         try:
-            page = render_page(source.read_text(encoding="utf-8"), path, partials, cards, base, site_url, noindex)
+            text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), "canonical": address}
+            page = render_page(text, path, partials, cards, filled, base, noindex)
         except BuildError as error:
             raise BuildError(f"{relative}: {error}") from error
         target = out / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(page, encoding="utf-8")
         if NOINDEX not in page:
-            listed.append(f"{site_url}{base}{path.removeprefix('/')}")
+            listed.append(address)
 
     (out / "sitemap.xml").write_text(sitemap(listed), encoding="utf-8")
     robots = f"User-agent: *\nAllow: /\n\nSitemap: {site_url}{base}sitemap.xml\n"

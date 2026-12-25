@@ -304,6 +304,69 @@ class BuildTest(unittest.TestCase):
         self.assertFalse((self.site.out / "stale.html").exists())
 
 
+class ProjectPageTest(unittest.TestCase):
+    """What a project's own page takes from the project list."""
+
+    RELEASED = PROJECTS.replace("page = true", 'page = true\nrepository = "owner/two"\nrelease_tag = "v1.2.3"')
+    DOCS = "https://github.com/owner/two/tree/v1.2.3/docs"
+    LOGO = "/assets/img/two.svg"
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.site = Site(folder.name)
+        self.site.write("src/partials/docs-link.html", '<a href="{{ docs_url }}">Guides {{ release_tag }}</a>\n')
+        self.site.write("src/partials/project-card.html", CARD.replace("<h3>", "{{ logo }}<h3>"))
+
+    def page(self, body: str, base: str = "/") -> str:
+        self.site.write("src/pages/two/index.html", PAGE.replace("<h1>T</h1>", f"<h1>T</h1><p>{body}</p>"))
+        self.site.build(base=base)
+        return self.site.read("two/index.html").split("<p>")[1].split("</p>")[0]
+
+    def test_page_names_the_project_and_only_what_it_has(self) -> None:
+        self.site.write("projects.toml", self.RELEASED)
+        fields = "{{ name }}|{{ status_label }}|{{ repository }}|{{ release_tag }}|{{ release_version }}"
+        self.assertEqual(self.page(fields), "Two|Preview|owner/two|v1.2.3|1.2.3")
+        self.site.write("projects.toml", PROJECTS)
+        self.assertEqual(self.page("{{ logo }}{{ docs_link }}"), "")
+        self.assertNotIn("<img", self.site.read("index.html"))
+        with self.assertRaisesRegex(build.BuildError, "release_tag"):
+            self.page("{{ release_tag }}")
+
+    def test_docs_link_leads_to_the_docs_of_the_release(self) -> None:
+        self.site.write("projects.toml", f'{self.RELEASED}docs_fallback = "{self.DOCS}"\n')
+        self.assertEqual(self.page("{{ docs_link }}", base="/preview/"), f'<a href="{self.DOCS}">Guides v1.2.3</a>')
+
+    def test_docs_fallbacks_that_are_not_the_docs_of_the_release_are_refused(self) -> None:
+        other = [self.DOCS.replace(*change) for change in (("v1.2.3", "main"), ("v1.2.3", "v1.2.4"), ("owner", "other"), ("https", "http"))]
+        for value in ("true", *(f'"{address}"' for address in ("", "docs", f"{self.DOCS}/", *other))):
+            with self.subTest(value):
+                self.site.write("projects.toml", f"{self.RELEASED}docs_fallback = {value}\n")
+                with self.assertRaisesRegex(build.BuildError, "docs_fallback"):
+                    self.site.build()
+        self.site.write("projects.toml", f'{PROJECTS}repository = "owner/two"\ndocs_fallback = "{self.DOCS}"\n')
+        with self.assertRaisesRegex(build.BuildError, "docs_fallback but no release_tag"):
+            self.site.build()
+
+    def test_one_logo_is_shown_on_the_card_and_on_the_page(self) -> None:
+        self.site.write("projects.toml", f'{PROJECTS}logo = "{self.LOGO}"\n')
+        shown = '<img class="product-logo" src="/preview/assets/img/two.svg" alt="" width="64" height="64">'
+        self.assertEqual(self.page("{{ logo }}", base="/preview/"), shown)
+        self.assertIn(f"{shown}<h3>Two</h3>", self.site.read("index.html"))
+        found = "\n".join(check_site.check(self.site.out, "/preview/"))
+        self.assertIn(f"two/index.html: link '/preview{self.LOGO}' leads nowhere", found)
+        self.site.write("src/assets/img/two.svg", "<svg/>")
+        self.site.build(base="/preview/")
+        self.assertEqual(check_site.check(self.site.out, "/preview/"), [])
+
+    def test_logos_that_are_not_an_image_of_this_site_are_refused(self) -> None:
+        for value in ('""', "true", '"two.svg"', '"//example.org/assets/img/two.svg"', '"https://example.org/two.svg"', '"/assets/img/../two.svg"', '"/assets/img/two.html"'):
+            with self.subTest(value):
+                self.site.write("projects.toml", f"{PROJECTS}logo = {value}\n")
+                with self.assertRaisesRegex(build.BuildError, "logo"):
+                    self.site.build()
+
+
 class ProjectListTest(unittest.TestCase):
     """The list the site is built from, not a fixture."""
 
