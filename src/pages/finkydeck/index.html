@@ -57,7 +57,7 @@
         <li>Open FinkyDeck in the Activity Bar and press <strong>Start the deck</strong>.</li>
         <li>Open your checkout and run <strong>FinkyDeck: Add workspace folder as project</strong>. If the sidebar shows <strong>Setup</strong>, run the fix beside each item.</li>
         <li>In <strong>FinkyDeck: Settings</strong>, give the project its <code>test</code> command. Without one, no tests run.</li>
-        <li>Press <strong>New task</strong>, choose <strong>Development</strong>, and ask for something small, such as a test for an existing function.</li>
+        <li>Press <strong>New task</strong>. Choose your project and <strong>Development</strong>, give the task a title, and under <strong>What should the agent do?</strong> ask for something small, such as a test for an existing function. Then press <strong>Add to queue</strong>.</li>
         <li>Open the task when it is ready, and read what came back before you press <strong>Accept: open pull request</strong>.</li>
       </ol>
       <p>Each step in detail: <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/vscode/README.md#get-started">Get started</a>.</p>
@@ -69,7 +69,7 @@
   <section class="section section-muted" aria-labelledby="flow">
     <div class="container stack">
       <h2 id="flow">How a task moves</h2>
-      <p>Each task works in its own git worktree, <code>.claude/worktrees/deck-&lt;id&gt;</code>, on its own branch, <code>deck/&lt;id&gt;</code>. Your branch stays as you left it.</p>
+      <p>Each task works in its own git worktree, <code>.claude/worktrees/deck-&lt;id&gt;</code>, on a branch of its own. Your branch stays as you left it.</p>
       <ol class="flow">
         <li>Queued</li>
         <li>Working <span class="text-caption">the worker, in the task's worktree</span></li>
