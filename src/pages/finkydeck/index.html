@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- include: head -->
+<meta name="robots" content="noindex">
+<title>FinkyDeck · FinkyAgents</title>
+<link rel="canonical" href="{{ canonical }}">
+</head>
+<body>
+<!-- include: header -->
+<main id="main">
+  <section class="hero">
+    <div class="hero-art" aria-hidden="true"><span><span><span></span></span></span></div>
+    <div class="container stack">
+      <p class="button-row"><span class="notice">{{ status_label }}</span> <span class="notice"><span class="placeholder">Placeholder: macOS only</span></span></p>
+      <div class="product-name">{{ logo }}<h1 class="hero-title">{{ name }}</h1></div>
+      <p class="text-lead placeholder">Placeholder: FinkyDeck runs coding agents from VS Code. Each task gets its own git worktree, and you decide what becomes a pull request.</p>
+      <div class="button-row">
+        <a class="button button-primary" href="https://marketplace.visualstudio.com/items?itemName=finkyagents.finkydeck"><span class="placeholder">Placeholder: Install from the Marketplace</span></a>
+        <a class="button button-outline" href="#first-task"><span class="placeholder">Placeholder: Your first task</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="need">
+    <div class="container stack">
+      <h2 id="need"><span class="placeholder">Placeholder: What you need</span></h2>
+      <ul>
+        <li><span class="placeholder">Placeholder: A Mac with desktop VS Code 1.90 or later, Python 3.11 or later, and Git.</span></li>
+        <li><span class="placeholder">Placeholder: A checkout of a GitHub repository on which you can install a GitHub App. Setup creates the App for your account.</span></li>
+        <li><span class="placeholder">Placeholder: A worker agent, installed and signed in: Claude Code or the Copilot CLI.</span></li>
+        <li><span class="placeholder">Placeholder: If your project uses a reviewer, that agent too: Codex, Claude Code or the Copilot CLI.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section section-muted" aria-labelledby="install">
+    <div class="container stack">
+      <h2 id="install"><span class="placeholder">Placeholder: Install</span></h2>
+      <p><span class="placeholder">Placeholder: From the Marketplace, or with this command:</span></p>
+      <div class="terminal">
+        <pre tabindex="0"><code>code --install-extension finkyagents.finkydeck</code></pre>
+        <!-- include: copy-button -->
+      </div>
+      <p><span class="placeholder">Placeholder: If the Marketplace does not work for you, download the file from <a href="https://github.com/{{ repository }}/releases/tag/{{ release_tag }}">release {{ release_tag }}</a> and install it. VS Code does not update an extension installed this way by default.</span></p>
+      <div class="terminal">
+        <pre tabindex="0"><code>code --install-extension finkydeck-{{ release_version }}.vsix</code></pre>
+        <!-- include: copy-button -->
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="first-task">
+    <div class="container stack">
+      <h2 id="first-task"><span class="placeholder">Placeholder: Your first task</span></h2>
+      <ol class="steps">
+        <li><span class="placeholder">Placeholder: Open FinkyDeck in the Activity Bar and press <strong>Start the deck</strong>.</span></li>
+        <li><span class="placeholder">Placeholder: Open your checkout and run <strong>FinkyDeck: Add workspace folder as project</strong>. If the sidebar shows <strong>Setup</strong>, run the fix beside each item.</span></li>
+        <li><span class="placeholder">Placeholder: In <strong>FinkyDeck: Settings</strong>, give the project its <code>test</code> command. Without one, no tests run.</span></li>
+        <li><span class="placeholder">Placeholder: Press <strong>New task</strong>, choose <strong>Development</strong>, and ask for something small, such as a test for an existing function.</span></li>
+        <li><span class="placeholder">Placeholder: Open the task when it is ready, and read what came back before you press <strong>Accept: open pull request</strong>.</span></li>
+      </ol>
+      <p><span class="placeholder">Placeholder: Each step in detail: <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/vscode/README.md#get-started">Get started</a>.</span></p>
+      <h3><span class="placeholder">Placeholder: Optional: start from a board</span></h3>
+      <p><span class="placeholder">Placeholder: If an organization owns your repository and its GitHub Project, press <strong>Open board</strong> and run a card instead. A board owned by a personal account is not shown. <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/docs/board.md">About the board</a>.</span></p>
+    </div>
+  </section>
+
+  <section class="section section-muted" aria-labelledby="flow">
+    <div class="container stack">
+      <h2 id="flow"><span class="placeholder">Placeholder: How a task moves</span></h2>
+      <p><span class="placeholder">Placeholder: Each task works in its own git worktree, <code>.claude/worktrees/deck-&lt;id&gt;</code>, on its own branch, <code>deck/&lt;id&gt;</code>. Your branch stays as you left it.</span></p>
+      <ol class="flow">
+        <li><span class="placeholder">Placeholder: Queued</span></li>
+        <li><span class="placeholder">Placeholder: Working</span> <span class="text-caption placeholder">Placeholder: the worker, in the task's worktree</span></li>
+        <li><span class="placeholder">Placeholder: Running tests</span> <span class="text-caption placeholder">Placeholder: your project's command, if it has one, in a sandbox</span></li>
+        <li><span class="placeholder">Placeholder: Reviewing</span> <span class="text-caption placeholder">Placeholder: the reviewer, if you use one</span></li>
+        <li class="flow-you"><span class="placeholder">Placeholder: Ready for you</span> <span class="text-caption placeholder">Placeholder: your decision: Accept opens a pull request</span></li>
+        <li class="flow-you"><span class="placeholder">Placeholder: PR open</span> <span class="text-caption placeholder">Placeholder: your decision: Merge</span></li>
+        <li><span class="placeholder">Placeholder: Merged</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="inspect">
+    <div class="container stack">
+      <h2 id="inspect"><span class="placeholder">Placeholder: What to inspect</span></h2>
+      <p><span class="placeholder">Placeholder: Ready means that the work waits for you. It does not mean that tests passed. Read the report, the Tests tab, the findings and the changes. Then accept the work, send it back or reject it.</span></p>
+      <figure class="figure">
+        <img class="placeholder" src="/assets/img/finkydeck/task-page.svg" alt="Placeholder: A task page ready for review: its status, the Accept, Send back and Reject buttons, and the reviewer's two findings, each with a file and line" width="960" height="640" loading="lazy">
+        <figcaption class="text-muted"><span class="placeholder">Placeholder: A task page with made-up data. The reviewer approved this work; its test result is in the Tests tab. <a href="/assets/img/finkydeck/task-page.svg">Open the picture at full size</a>.</span></figcaption>
+      </figure>
+      <div class="table-scroll" role="region" aria-labelledby="tests-caption" tabindex="0">
+        <table class="table">
+          <caption id="tests-caption"><span class="placeholder">Placeholder: What a ready task shows about its tests</span></caption>
+          <thead>
+            <tr><th scope="col"><span class="placeholder">Placeholder: Your test command</span></th><th scope="col"><span class="placeholder">Placeholder: Status line</span></th><th scope="col"><span class="placeholder">Placeholder: Tests tab</span></th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><span class="placeholder">Placeholder: Passed</span></th><td><span class="placeholder">Placeholder: "Ready to accept", unless the reviewer asks for changes</span></td><td><span class="placeholder">Placeholder: "Passed", this round's number, the command and its exit code</span></td></tr>
+            <tr><th scope="row"><span class="placeholder">Placeholder: Failed</span></th><td><span class="placeholder">Placeholder: "Yours to judge: tests failed"</span></td><td><span class="placeholder">Placeholder: "Failed", this round's number, the command and its exit code</span></td></tr>
+            <tr><th scope="row"><span class="placeholder">Placeholder: Not run, and no earlier result</span></th><td><span class="placeholder">Placeholder: The same as for a pass</span></td><td><span class="placeholder">Placeholder: No Tests tab</span></td></tr>
+            <tr><th scope="row"><span class="placeholder">Placeholder: Not run, with a result from an earlier round</span></th><td><span class="placeholder">Placeholder: The same as for that earlier result</span></td><td><span class="placeholder">Placeholder: The earlier result, with the earlier round's number</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-muted" aria-labelledby="limits">
+    <div class="container stack">
+      <h2 id="limits"><span class="placeholder">Placeholder: Limits</span></h2>
+      <ul>
+        <li><span class="placeholder">Placeholder: {{ release_tag }} is a preview and runs on macOS only. On Windows and Linux it starts nothing.</span></li>
+        <li><span class="placeholder">Placeholder: It needs a local window that you trust, not a remote one or Restricted Mode.</span></li>
+        <li><span class="placeholder">Placeholder: The worker runs as you. Run only issues you have read. <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/SECURITY.md">Security policy</a>.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="more">
+    <div class="container stack">
+      <h2 id="more"><span class="placeholder">Placeholder: More</span></h2>
+      <ul class="link-list">
+        {{ docs_link }}
+        <li><a href="https://github.com/{{ repository }}/tree/{{ release_tag }}"><span class="placeholder">Placeholder: Source of {{ release_tag }}</span></a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+<!-- include: footer -->
+</body>
+</html>
