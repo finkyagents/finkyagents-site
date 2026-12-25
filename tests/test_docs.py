@@ -1,0 +1,132 @@
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import build  # noqa: E402
+import build_docs  # noqa: E402
+import check_site  # noqa: E402
+
+FIXTURE = ROOT / "tests" / "docs-fixture"
+CSS = ROOT / "src" / "assets" / "css"
+PROJECT = {"slug": "finkydeck", "name": "Sample & Co", "repository": "example/sample"}
+NESTED = "guide/settings/limits/index.html"
+PAGES = ("index.html", NESTED, "404.html")
+
+
+class DocsThemeTest(unittest.TestCase):
+    """The fixture docs inside the real site, at the root and under a path with nothing outside it."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.sites = {"/": Path(folder.name) / "root", "/preview/": Path(folder.name) / "preview"}
+        for base, site in cls.sites.items():
+            build.build(ROOT / "src", ROOT / "projects.toml", site, base, "https://example.org")
+            build_docs.build_docs(PROJECT, "v9.8.7", FIXTURE, site, base, "https://example.org")
+
+    def page(self, base: str, name: str) -> str:
+        return (self.sites[base] / "docs" / "finkydeck" / name).read_text(encoding="utf-8")
+
+    def test_the_renderer_s_scripts_are_all_the_site_check_refuses(self) -> None:
+        for base, site in self.sites.items():
+            problems = check_site.check(site, base)
+            self.assertTrue(problems, "docs stay out of the published site while their scripts are not checked")
+            self.assertEqual([p for p in problems if not re.fullmatch(r"docs/.*: inline script", p)], [])
+
+    def test_every_page_leads_to_the_hub_the_product_and_the_release(self) -> None:
+        for base in self.sites:
+            for name in PAGES:
+                page = self.page(base, name)
+                self.assertIn(f'<a class="finky-logo" href="{base}"', page)
+                self.assertIn(f'<a href="{base}#projects">Projects</a>', page)
+                self.assertIn(f'<a href="{base}#finkydeck">About Sample &amp; Co</a>', page)
+                self.assertIn('<a href="https://github.com/example/sample/tree/v9.8.7">v9.8.7 on GitHub</a>', page)
+
+    def test_nothing_is_loaded_from_another_host(self) -> None:
+        for name in PAGES:
+            tags = re.findall(r"<(?:link|script|img|source|iframe)\b[^>]*>", self.page("/", name))
+            self.assertEqual([tag for tag in tags if "//" in tag and 'rel="canonical"' not in tag], [])
+
+    def test_content_and_guide_navigation_are_in_the_page_itself(self) -> None:
+        page = self.page("/preview/", "guide/first-task/index.html")
+        for piece in ("<h2 id=", "<h3 id=", "<ol>", "<ul>", "<table>", "<pre>", "sample.png", 'class="admonition warning"'):
+            self.assertIn(piece, page)
+        for link in ("../..", "../", "././", "../settings/limits/"):
+            self.assertIn(f'<a href="{link}" class="md-nav__link', page)
+
+    def test_search_finds_its_worker_and_index_from_a_nested_page(self) -> None:
+        for base, site in self.sites.items():
+            config = json.loads(self.page(base, NESTED).split('type="application/json">')[1].split("</script>")[0])
+            folder = (site / "docs" / "finkydeck" / NESTED).parent
+            self.assertTrue((folder / config["search"]).is_file())
+            index = json.loads((folder / config["base"] / "search.json").read_text(encoding="utf-8"))
+            hits = [item["location"] for item in index["items"] if "pomegranate" in item["text"]]
+            self.assertEqual(hits, ["guide/settings/limits/#largest-values"])
+
+    def test_docs_follow_the_noindex_of_the_site(self) -> None:
+        self.assertNotIn(build.NOINDEX, self.page("/", NESTED))
+        self.assertIn(build.NOINDEX, self.page("/preview/", NESTED))
+
+    def test_no_banner_no_version_selector_and_no_version_in_the_theme(self) -> None:
+        self.assertNotRegex(self.page("/", "index.html"), r"md-banner|md-version|data-md-component=\"outdated\"")
+        for name in ("zensical.toml", "overrides/main.html"):
+            self.assertNotRegex((ROOT / "docs-theme" / name).read_text(encoding="utf-8"), r"\d+\.\d+\.\d+")
+
+    def test_stylesheet_uses_the_site_s_tokens_and_fonts_on_names_the_renderer_has(self) -> None:
+        styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
+        self.assertNotRegex(styles, r"#[0-9a-fA-F]{3,8}\b|\b(?:oklch|hsl|rgb)a?\(")
+        self.assertEqual([n for n in re.findall(r"var\((--[\w-]+)", styles) if f"{n}:" not in tokens], [])
+        self.assertEqual([f for f in re.findall(r'url\("([^"]+)"\)', styles) if not (CSS / f).is_file()], [])
+        assets = self.sites["/"] / "docs" / "finkydeck" / "assets"
+        renderer = "".join(path.read_text(encoding="utf-8") for path in assets.rglob("*.min.*s"))
+        names = re.findall(r"--(?:md|color)-[\w-]+(?=:)|(?<=\.)(?:md-[\w-]+|no-js)", styles)
+        self.assertEqual([name for name in names if name not in renderer], [])
+
+
+class DocsBuildTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.site = Path(folder.name) / "site"
+        self.docs = Path(folder.name) / "docs"
+        self.docs.mkdir()
+        (self.docs / "index.md").write_text("# Start\n", encoding="utf-8")
+
+    def refuse(self, message: str, project: dict = PROJECT, tag: str = "v1.2.3", base: str = "/") -> None:
+        with self.assertRaisesRegex(build.BuildError, message):
+            build_docs.build_docs(project, tag, self.docs, self.site, base, "https://example.org")
+        self.assertFalse(self.site.exists(), "a refused build leaves nothing in the site")
+
+    def test_what_cannot_be_built_is_refused(self) -> None:
+        self.refuse("release tag", tag="main")
+        self.refuse("repository", project={"slug": "one", "name": "One"})
+        self.refuse("slash", base="/preview")
+        (self.docs / "index.md").write_text("# Start\n\n[Missing](missing.md)\n", encoding="utf-8")
+        self.refuse("page does not exist")
+        (self.docs / "index.md").unlink()
+        self.refuse("index.md")
+
+    def test_docs_link_to_the_product_page_once_there_is_one(self) -> None:
+        config = build_docs.configuration({**PROJECT, "page": True}, "v1.2.3", "/preview/", "https://example.org", True)
+        self.assertIn('product_url = "/preview/finkydeck/"', config)
+
+    def test_the_gate_installs_a_renderer_pinned_with_hashes(self) -> None:
+        pins = (ROOT / "docs-theme" / "requirements.txt").read_text(encoding="utf-8")
+        self.assertRegex(pins, r"(?m)^zensical==\d+\.\d+\.\d+ ")
+        for entry in re.findall(r"^[a-z].*(?:\n[ \t]+.*)*", pins, re.MULTILINE):
+            self.assertRegex(entry, r"^[\w.-]+==[\w.]+ ")
+            self.assertIn("--hash=sha256:", entry)
+        gate = (ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        self.assertIn("uv pip install --require-hashes", gate)
+
+    def test_the_published_site_has_no_docs(self) -> None:
+        self.assertNotIn("build_docs", (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8"))
+        build.build(ROOT / "src", ROOT / "projects.toml", self.site, "/", "https://example.org")
+        self.assertFalse((self.site / "docs").exists())
