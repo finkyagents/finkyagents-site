@@ -98,6 +98,15 @@ class DocsThemeTest(unittest.TestCase):
         self.assertRegex(styles, r'\.no-js \.md-sidebar--primary,\s*\.no-js \.md-header__button\[for="__drawer"\] \{\s*display: none;')
         self.assertNotIn("#__drawer", styles)
 
+    def test_the_style_guide_shows_the_menu_with_the_theme_s_own_styles(self) -> None:
+        guide = (self.sites["/"] / "styleguide" / "index.html").read_text(encoding="utf-8")
+        self.assertRegex(guide, r'<details class="finky-menu[^"]*">\s*<summary>Menu</summary>\s*<nav aria-label=')
+        link = '<link rel="stylesheet" href="/assets/css/menu.css">'
+        for page in (guide, self.page("/", NESTED)):
+            self.assertIn(link, page)
+        # The theme alone hides the menu until it is needed, so the style guide shows it.
+        self.assertNotIn("display: none", (CSS / "menu.css").read_text(encoding="utf-8"))
+
     def test_icons_on_the_accent_colour_can_be_seen(self) -> None:
         styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
         under = re.findall(r"--md-accent-fg-color: var\((--[\w-]+)\);", styles)
