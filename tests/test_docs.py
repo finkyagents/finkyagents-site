@@ -157,7 +157,8 @@ class DocsThemeTest(unittest.TestCase):
             self.assertNotRegex((ROOT / "docs-theme" / name).read_text(encoding="utf-8"), r"\d+\.\d+\.\d+")
 
     def test_stylesheet_uses_the_site_s_tokens_and_fonts_on_names_the_renderer_has(self) -> None:
-        styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
+        styles, menu, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "menu.css", "tokens.css"))
+        styles += menu
         self.assertNotRegex(styles, r"#[0-9a-fA-F]{3,8}\b|\b(?:oklch|hsl|rgb)a?\(")
         self.assertEqual([n for n in re.findall(r"var\((--[\w-]+)", styles) if f"{n}:" not in tokens], [])
         self.assertEqual([f for f in re.findall(r'url\("([^"]+)"\)', styles) if not (CSS / f).is_file()], [])

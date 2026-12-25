@@ -1,0 +1,26 @@
+/* The docs menu, a disclosure of the pages. Sizes follow its own text, which the docs theme and the
+   style guide set differently. */
+.finky-menu {
+  summary {
+    min-height: 3.15em;
+    line-height: 3.15em;
+    cursor: pointer;
+  }
+
+  ul {
+    margin: 0;
+    padding-inline-start: 1.15em;
+    list-style: none;
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 3.15em;
+    color: var(--link);
+  }
+
+  [aria-current] {
+    font-weight: 700;
+  }
+}

@@ -7,7 +7,8 @@ Markdown and raster images, and an `index.md` the docs start on. It holds no ren
 |---|---|
 | `zensical.toml` | The configuration of [Zensical](https://zensical.org/), the renderer. `scripts/build_docs.py` fills in the `{{ marked }}` values for one project. |
 | `overrides/main.html` | The one template the site overrides. |
-| `../src/assets/css/docs.css` | The colours of `tokens.css` and the site's fonts on the renderer's `--md-*` variables, the site's bar, the menu without scripts, and a fix to focus. |
+| `../src/assets/css/docs.css` | The colours of `tokens.css` and the site's fonts on the renderer's `--md-*` variables, the site's bar, where the menu without scripts shows, and a fix to focus. |
+| `../src/assets/css/menu.css` | The look of that menu, which `/styleguide/` shows too. |
 
 ## Try it
 
@@ -46,7 +47,7 @@ published once a check of those scripts and a content policy that names them exi
 `main.html` extends the renderer's `base.html` and fills three of its blocks. No template is copied.
 
 - `site_meta`: a content policy, then what the renderer puts there.
-- `extrahead`: the `noindex` tag, `tokens.css` and `docs.css`.
+- `extrahead`: the `noindex` tag, `tokens.css`, `docs.css` and `menu.css`.
 - `header`: a bar with the links to the site, the project and the release the docs were taken from,
   then the renderer's own header, through `super()`, and, for a browser without scripts, a menu of
   the pages: a `details` element built from `nav`.
