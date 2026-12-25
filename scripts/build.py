@@ -1,5 +1,5 @@
 """Build the site into _site/: copy the assets, join the partials into the pages, fill the project
-cards from projects.toml, and write sitemap.xml and robots.txt.
+cards from projects.toml, and write sitemap.xml, robots.txt and llms.txt.
 
     python scripts/build.py                                  the site as served at its own domain
     python scripts/build.py --base /name/ --site-url URL     the same site under a path of another host
@@ -21,6 +21,8 @@ import tomllib
 from html.parser import HTMLParser
 from pathlib import Path
 
+import llms
+
 ROOT = Path(__file__).resolve().parent.parent
 STATUSES = {"available": "Available", "preview": "Preview", "in development": "In development"}
 INCLUDE = re.compile(r"<!-- include: ([a-z0-9-]+) -->")
@@ -36,6 +38,9 @@ CANDIDATE = re.compile(r"([^\s,](?:\S*[^\s,])?)([^,]*)")
 # A published release is tagged with a plain version. Anything else, such as a branch name or a
 # pre-release, would send readers to something that was never released.
 RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+")
+# A Markdown file of a repository and, after a #, one of its headings. No part of the path starts with a
+# dot, so the address cannot climb out of the release it is put under.
+GUIDE_PATH = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*\.md(#[\w-]+)?", re.ASCII)
 NOINDEX = '<meta name="robots" content="noindex">'
 CHARSET = '<meta charset="utf-8">'
 
@@ -60,6 +65,7 @@ def load_projects(path: Path) -> list[dict]:
         if project["status"] not in STATUSES:
             raise BuildError(f"projects.toml: {project['name']} has the unknown status {project['status']!r}")
         check_repository(project)
+        check_guides(project)
     return projects
 
 
@@ -75,6 +81,19 @@ def check_repository(project: dict) -> None:
         raise BuildError(f"projects.toml: {project['name']} has a release_tag but no repository")
     if not (isinstance(tag, str) and RELEASE_TAG.fullmatch(tag)):
         raise BuildError(f"projects.toml: release_tag {tag!r} must be a version tag such as v1.2.3")
+
+
+def check_guides(project: dict) -> None:
+    """Refuse a guide that llms.txt could not link to at a release."""
+    guides = project.get("guides", [])
+    if guides and not project.get("repository"):
+        raise BuildError(f"projects.toml: {project['name']} has guides but no repository")
+    for guide in guides:
+        title, path = (guide.get("title"), guide.get("path")) if isinstance(guide, dict) else (None, None)
+        if not (isinstance(title, str) and re.fullmatch(r"[^\[\]\\\n]+", title)):
+            raise BuildError(f"projects.toml: a guide of {project['name']} needs a title without brackets: {guide!r}")
+        if not (isinstance(path, str) and GUIDE_PATH.fullmatch(path)):
+            raise BuildError(f"projects.toml: guide {path!r} must be a Markdown file of the repository, such as docs/a.md")
 
 
 def fill(template: str, values: dict[str, str]) -> str:
@@ -220,7 +239,8 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
     site_url = site_url.rstrip("/")
     noindex = noindex or base != "/"
     partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
-    cards = render_cards(partials.pop("project-card"), load_projects(projects_file))
+    projects = load_projects(projects_file)
+    cards = render_cards(partials.pop("project-card"), projects)
 
     if out.exists():
         shutil.rmtree(out)
@@ -243,6 +263,7 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
     (out / "sitemap.xml").write_text(sitemap(listed), encoding="utf-8")
     robots = f"User-agent: *\nAllow: /\n\nSitemap: {site_url}{base}sitemap.xml\n"
     (out / "robots.txt").write_text(robots, encoding="utf-8")
+    llms.write(out, projects, base)
     return listed
 
 
