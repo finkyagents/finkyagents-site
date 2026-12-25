@@ -7,7 +7,7 @@ Markdown and raster images, and an `index.md` the docs start on. It holds no ren
 |---|---|
 | `zensical.toml` | The configuration of [Zensical](https://zensical.org/), the renderer. `scripts/build_docs.py` fills in the `{{ marked }}` values for one project. |
 | `overrides/main.html` | The one template the site overrides. |
-| `../src/assets/css/docs.css` | The colours of `tokens.css` and the site's fonts on the renderer's `--md-*` variables, the site's bar, and fixes to focus and to the menu. |
+| `../src/assets/css/docs.css` | The colours of `tokens.css` and the site's fonts on the renderer's `--md-*` variables, the site's bar, the menu without scripts, and a fix to focus. |
 
 ## Try it
 
@@ -21,24 +21,41 @@ uv run python scripts/build_docs.py --project finkydeck --tag v1.2.3 --docs test
 python3 -m http.server --directory _site
 ```
 
-The sample docs are then at http://localhost:8000/docs/finkydeck/. For a site under a path, give both
-scripts the same `--base` and `--site-url`.
+The sample docs are then at http://localhost:8000/docs/finkydeck/.
+
+For a site under a path, build into a folder of that name, give both scripts the same `--base` and
+`--site-url`, and serve the folder above it:
+
+```sh
+uv run python scripts/build.py --out _site/preview --base /preview/ --site-url http://localhost:8000
+uv run python scripts/build_docs.py --project finkydeck --tag v1.2.3 --docs tests/docs-fixture \
+  --site _site/preview --base /preview/ --site-url http://localhost:8000
+python3 -m http.server --directory _site
+```
+
+The sample docs are then at http://localhost:8000/preview/docs/finkydeck/.
 
 ## Docs are not published yet
 
 The deploy does not call `build_docs.py`. The renderer writes inline scripts into each page, and
 `scripts/check_site.py` refuses them, so a site with docs in it does not pass the gate. Docs can be
-published once a check of those scripts and a content policy for docs pages exist.
+published once a check of those scripts and a content policy that names them exist.
 
 ## The overridden template
 
-`main.html` extends the renderer's `base.html` and fills two of its blocks. No template is copied.
+`main.html` extends the renderer's `base.html` and fills three of its blocks. No template is copied.
 
+- `site_meta`: a content policy, then what the renderer puts there.
 - `extrahead`: the `noindex` tag, `tokens.css` and `docs.css`.
 - `header`: a bar with the links to the site, the project and the release the docs were taken from,
-  and under it the renderer's own header, through `super()`.
+  then the renderer's own header, through `super()`, and, for a browser without scripts, a menu of
+  the pages: a `details` element built from `nav`.
 
-It uses `config.site_name` and the values under `[project.extra]` in `zensical.toml`.
+The policy lets a page load from its own host only, so an image or a script that a project's Markdown
+names on another host does not load. It allows the scripts and styles the renderer writes into the page,
+and so also those a project writes there.
+
+It uses `nav`, `config.site_name` and the values under `[project.extra]` in `zensical.toml`.
 
 ## Moving to another version of the renderer
 
@@ -58,8 +75,10 @@ The command drops the comment at the top of the file; put it back. Then:
 
 ## Limits of the renderer
 
-- With scripts off there is no search and no copy button, and the keyboard cannot fold a section of the
-  menu; they all start unfolded. The pages, the menu, the page's contents and the links work.
+- With scripts off there is no search and no copy button. On the wide screen the keyboard cannot fold a
+  section of the menu; they all start unfolded. On the narrow screen the menu is the theme's own
+  disclosure. The pages, the page's contents and the links work.
+- Images on another host do not show. Keep them in the `docs/` folder.
 - The colour follows the visitor's system. There is no switch: the renderer's own one leaves the page
   light when scripts are off. Images marked `#only-light` and `#only-dark` both show.
 - The tints and the icons of admonitions are the renderer's own colours, not the site's.

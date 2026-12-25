@@ -1,6 +1,25 @@
 {#- The site's one template override; README.md in the folder above says what it relies on. -#}
 {% extends "base.html" %}
 {% set hub = config.extra.hub_url %}
+{% macro tree(items) %}
+  <ul>
+    {% for item in items %}
+      <li>
+        {% if item.children %}
+          {{ item.title }}{{ tree(item.children) }}
+        {% else %}
+          <a href="{{ item.url | url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.title }}</a>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+{# A project's Markdown may name a file on another host; the browser is told to load none. It comes
+   before everything the policy covers. The renderer writes its scripts and styles into the page. #}
+{% block site_meta %}
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'none'; object-src 'none'">
+  {{ super() }}
+{% endblock %}
 {% block extrahead %}
   {% if config.extra.noindex %}<meta name="robots" content="noindex">{% endif %}
   <link rel="stylesheet" href="{{ hub }}assets/css/tokens.css">
@@ -19,4 +38,12 @@
     <a href="{{ config.extra.release_url }}">{{ config.extra.release_tag }} on GitHub</a>
   </nav>
   {{ super() }}
+  {% if nav %}
+    <noscript>
+      <details class="finky-menu">
+        <summary>Menu</summary>
+        <nav aria-label="Menu">{{ tree(nav.items) }}</nav>
+      </details>
+    </noscript>
+  {% endif %}
 {% endblock %}

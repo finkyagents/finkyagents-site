@@ -26,6 +26,9 @@
   --md-default-bg-color: var(--background);
   --md-default-bg-color--light: color-mix(in oklch, var(--background), transparent 10%);
   --md-accent-fg-color: var(--link);
+  /* Text and icons on the accent; the renderer's own is white in both themes. */
+  --md-accent-bg-color: var(--background);
+  --md-accent-bg-color--light: color-mix(in oklch, var(--background), transparent 30%);
   --md-accent-fg-color--transparent: color-mix(in oklch, var(--link), transparent 90%);
   --md-typeset-a-color: var(--link);
   --md-typeset-mark-color: color-mix(in oklch, var(--warning), transparent 65%);
@@ -100,20 +103,45 @@
   pointer-events: auto;
 }
 
-/* Below this width the guide's navigation is a drawer. The renderer's script makes its label a button;
-   without the script the checkbox behind it takes the focus, and a closed drawer keeps its links out. */
+/* The menu of a page without scripts: a disclosure under the header, in the page's flow. */
+.finky-menu {
+  display: none;
+  padding: 0.3rem 0.8rem 0; /* room for the summary's focus ring under the header */
+  font-size: 0.7rem;
+
+  summary {
+    min-height: 2.2rem;
+    line-height: 2.2rem;
+    cursor: pointer;
+  }
+
+  ul {
+    margin: 0;
+    padding-inline-start: 0.8rem;
+    list-style: none;
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.2rem;
+    color: var(--link);
+  }
+
+  [aria-current] {
+    font-weight: 700;
+  }
+}
+
+/* Below this width the renderer's navigation is a drawer over the page, which only its script can
+   keep the keyboard inside. Without scripts the disclosure above takes its place. */
 @media (max-width: 76.234375em) {
-  .no-js #__drawer {
-    position: fixed;
+  .no-js .md-sidebar--primary,
+  .no-js .md-header__button[for="__drawer"] {
+    display: none;
+  }
+
+  .finky-menu {
     display: block;
-    opacity: 0;
-  }
-
-  .no-js #__drawer:focus-visible ~ .md-header .md-header__button[for="__drawer"] {
-    outline: 2px solid var(--focus);
-  }
-
-  .no-js .md-sidebar--primary .md-nav__toggle:is(:checked, .md-toggle--indeterminate) ~ .md-nav {
-    visibility: inherit;
   }
 }
