@@ -335,20 +335,19 @@
     }
   }
 
-  /* The stages of a task in order: a row of boxes that wraps, or a column on a narrow screen. */
+  /* The stages of a task in order: a row of boxes that wraps, or a column on a narrow screen. The
+     browser numbers them, so the order still reads where a row ends and the next one starts. */
   .flow {
     display: flex;
     flex-wrap: wrap;
     gap: 1rem 2rem;
     padding: 0;
-    list-style: none;
     overflow-wrap: anywhere;
 
     li {
       position: relative;
-      display: grid;
-      align-content: start;
-      gap: 0.5rem;
+      display: list-item;
+      list-style-position: inside;
       max-width: 18rem;
       padding: 0.75rem 1rem;
       border: 1px solid var(--input);
@@ -357,23 +356,20 @@
       color: var(--card-foreground);
     }
 
+    li::marker {
+      color: var(--link);
+      font-weight: 600;
+    }
+
+    .text-caption {
+      display: block;
+      margin-top: 0.5rem;
+    }
+
     /* A stage that waits for the reader. Its text says so too; the border alone would not be enough. */
     .flow-you {
       border-color: var(--link);
       box-shadow: inset 0 0 0 1px var(--link);
-    }
-
-    /* The arrow to the next stage, drawn from two borders so that it is not read out. */
-    li:not(:last-child)::after {
-      content: "";
-      position: absolute;
-      top: calc(50% - 0.25rem);
-      right: -1.125rem;
-      width: 0.5rem;
-      height: 0.5rem;
-      border: solid var(--muted-foreground);
-      border-width: 2px 2px 0 0;
-      rotate: 45deg;
     }
 
     @media (width < 41rem) {
@@ -384,11 +380,16 @@
         max-width: none;
       }
 
+      /* The arrow to the next stage, drawn from two borders so that it is not read out. */
       li:not(:last-child)::after {
-        top: auto;
-        right: auto;
+        content: "";
+        position: absolute;
         bottom: -1rem;
         left: calc(50% - 0.25rem);
+        width: 0.5rem;
+        height: 0.5rem;
+        border: solid var(--muted-foreground);
+        border-width: 2px 2px 0 0;
         rotate: 135deg;
       }
     }
