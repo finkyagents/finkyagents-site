@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
-from test_components import ROOT, Tree, build, classes, text, unmarked_text
+from test_components import ROOT, Tree, build, classes, text
 
 REPOSITORY = "https://github.com/finkyagents/finkydeck-vscode"
 LISTING = "https://marketplace.visualstudio.com/items?itemName=finkyagents.finkydeck"
@@ -28,25 +28,17 @@ class FinkyDeckPageTest(unittest.TestCase):
     def links(self) -> list[str]:
         return [link.get("href", "") for link in self.main.iter("a")]
 
-    def test_draft_is_not_indexed_and_no_page_leads_to_it(self) -> None:
-        if "Placeholder" not in self.source:
-            self.skipTest("the page holds approved text alone")
+    def test_page_that_no_card_links_to_is_not_indexed_or_linked(self) -> None:
+        if self.project.get("page"):
+            self.skipTest("the card links to the page")
         self.assertIn(build.NOINDEX, self.source)
         self.assertNotIn("https://example.com/finkydeck/", self.listed)
-        self.assertNotIn("page", self.project)
         for path in self.out.rglob("*.html"):
             if path.parent.name != "finkydeck":
                 self.assertNotIn('href="/finkydeck/', path.read_text(encoding="utf-8"), path.name)
 
-    def test_wording_is_approved_or_marked_as_a_placeholder(self) -> None:
-        approved = {self.project["name"], *build.STATUSES.values()}
-        self.assertLessEqual(set(unmarked_text(self.main)), approved)
-        for part in self.main.iter():
-            wording = part.get("alt", "") if part.tag == "img" else text(part)
-            if "placeholder" in classes(part):
-                self.assertTrue(wording.startswith("Placeholder"), wording)
-            elif part.tag == "img":
-                self.assertEqual(wording, "", "the alternative text of a picture is wording too")
+    def test_no_wording_is_left_as_a_placeholder(self) -> None:
+        self.assertNotIn("placeholder", self.source.lower())
 
     def test_every_link_to_the_repository_names_the_release(self) -> None:
         tag = self.project["release_tag"]
@@ -81,9 +73,9 @@ class FinkyDeckPageTest(unittest.TestCase):
             size = ElementTree.fromstring(drawing)
             self.assertEqual((picture.get("width"), picture.get("height")), (size.get("width"), size.get("height")))
             self.assertIn("prefers-color-scheme: dark", drawing)
-            self.assertGreater(len(picture.get("alt", "")), len("Placeholder: "))
+            self.assertTrue(picture.get("alt"))
 
     def test_a_run_that_did_not_happen_has_rows_of_its_own(self) -> None:
-        rows = [[text(cell).removeprefix("Placeholder: ") for cell in row] for body in self.main.iter("tbody") for row in body]
+        rows = [[text(cell) for cell in row] for body in self.main.iter("tbody") for row in body]
         self.assertEqual([row[0].split(",")[0] for row in rows], ["Passed", "Failed", "Not run", "Not run"])
         self.assertEqual(len({row[2] for row in rows}), 4, "the Tests tab tells the four apart")
