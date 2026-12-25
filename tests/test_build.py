@@ -343,29 +343,24 @@ class ProjectPageTest(unittest.TestCase):
                 self.site.write("projects.toml", f"{self.RELEASED}docs_fallback = {value}\n")
                 with self.assertRaisesRegex(build.BuildError, "docs_fallback"):
                     self.site.build()
-
-    def test_docs_fallback_needs_a_release_tag(self) -> None:
         self.site.write("projects.toml", f'{PROJECTS}repository = "owner/two"\ndocs_fallback = "{self.DOCS}"\n')
         with self.assertRaisesRegex(build.BuildError, "docs_fallback but no release_tag"):
             self.site.build()
 
     def test_one_logo_is_shown_on_the_card_and_on_the_page(self) -> None:
         self.site.write("projects.toml", f'{PROJECTS}logo = "{self.LOGO}"\n')
-        self.site.write("src/assets/img/two.svg", "<svg/>")
         shown = '<img class="product-logo" src="/preview/assets/img/two.svg" alt="" width="64" height="64">'
         self.assertEqual(self.page("{{ logo }}", base="/preview/"), shown)
         self.assertIn(f"{shown}<h3>Two</h3>", self.site.read("index.html"))
+        found = "\n".join(check_site.check(self.site.out, "/preview/"))
+        self.assertIn(f"two/index.html: link '/preview{self.LOGO}' leads nowhere", found)
+        self.site.write("src/assets/img/two.svg", "<svg/>")
+        self.site.build(base="/preview/")
         self.assertEqual(check_site.check(self.site.out, "/preview/"), [])
 
     def test_project_without_a_logo_or_docs_shows_no_image_or_link(self) -> None:
         self.assertEqual(self.page("{{ logo }}{{ docs_link }}"), "")
         self.assertNotIn("<img", self.site.read("index.html"))
-
-    def test_logo_that_names_no_file_is_found(self) -> None:
-        self.site.write("projects.toml", f'{PROJECTS}logo = "{self.LOGO}"\n')
-        self.page("{{ logo }}")
-        found = "\n".join(check_site.check(self.site.out, "/"))
-        self.assertIn(f"two/index.html: link '{self.LOGO}' leads nowhere", found)
 
     def test_logos_that_are_not_an_image_of_this_site_are_refused(self) -> None:
         for value in ('""', "true", '"two.svg"', '"//example.org/assets/img/two.svg"', '"https://example.org/two.svg"', '"/assets/img/../two.svg"', '"/assets/img/two.html"'):

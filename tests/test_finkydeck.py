@@ -64,10 +64,7 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertIn(f"{REPOSITORY}/releases/tag/{self.project['release_tag']}", self.links())
         version = self.project["release_tag"].removeprefix("v")
         commands = [text(code) for block in self.main.iter("pre") for code in block]
-        self.assertEqual(
-            commands,
-            [f"code --install-extension {what}" for what in ("finkyagents.finkydeck", f"finkydeck-{version}.vsix")],
-        )
+        self.assertEqual(commands, [f"code --install-extension {what}" for what in ("finkyagents.finkydeck", f"finkydeck-{version}.vsix")])
 
     def test_name_is_the_heading_and_stands_alone_until_there_is_a_logo(self) -> None:
         name = next(part for part in self.main.iter("div") if "product-name" in classes(part))
