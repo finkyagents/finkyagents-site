@@ -94,8 +94,7 @@ class DocsBuildTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.site = Path(folder.name) / "site"
-        self.docs = Path(folder.name) / "docs"
+        self.site, self.docs = Path(folder.name) / "site", Path(folder.name) / "docs"
         self.docs.mkdir()
         (self.docs / "index.md").write_text("# Start\n", encoding="utf-8")
 
@@ -112,6 +111,15 @@ class DocsBuildTest(unittest.TestCase):
         self.refuse("page does not exist")
         (self.docs / "index.md").unlink()
         self.refuse("index.md")
+
+    def test_a_link_out_of_the_folder_is_refused(self) -> None:
+        for name, target in (("notes.md", ROOT / "README.md"), ("folder", ROOT / "tests"), ("gone.md", "missing")):
+            (self.docs / name).symlink_to(target)
+            self.refuse(f"symbolic link.*{name}")
+            (self.docs / name).unlink()
+        self.docs = self.docs.rename(self.docs.with_name("real")).with_name("docs")
+        self.docs.symlink_to("real")
+        self.refuse("symbolic link")
 
     def test_docs_link_to_the_product_page_once_there_is_one(self) -> None:
         config = build_docs.configuration({**PROJECT, "page": True}, "v1.2.3", "/preview/", "https://example.org", True)
