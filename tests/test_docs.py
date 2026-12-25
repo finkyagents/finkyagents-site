@@ -1,5 +1,9 @@
 import json
+import math
+import posixpath
 import re
+import shlex
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,6 +21,25 @@ CSS = ROOT / "src" / "assets" / "css"
 PROJECT = {"slug": "finkydeck", "name": "Sample & Co", "repository": "example/sample"}
 NESTED = "guide/settings/limits/index.html"
 PAGES = ("index.html", NESTED, "404.html")
+TASK = "guide/first-task/index.html"
+
+
+def luminance(lightness: float, chroma: float, hue: float) -> float:
+    """The relative luminance of an OKLCH colour, as contrast ratios count it."""
+    a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
+    long = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    medium = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    short = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    red = 4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short
+    green = -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short
+    blue = -0.0041960863 * long - 0.7034186147 * medium + 1.7076147010 * short
+    return sum(w * min(max(v, 0), 1) for w, v in ((0.2126, red), (0.7152, green), (0.0722, blue)))
+
+
+def themes(token: str, tokens: str) -> list[float]:
+    """The luminance of a token written as light-dark(light, dark), for each theme."""
+    colours = re.findall(rf"{token}: light-dark\(oklch\(([^)]+)\), oklch\(([^)]+)\)\);", tokens)[0]
+    return [luminance(*map(float, colour.split())) for colour in colours]
 
 
 class DocsThemeTest(unittest.TestCase):
@@ -60,6 +83,44 @@ class DocsThemeTest(unittest.TestCase):
             self.assertIn(piece, page)
         for link in ("../..", "../", "././", "../settings/limits/"):
             self.assertIn(f'<a href="{link}" class="md-nav__link', page)
+
+    def test_the_menu_without_scripts_is_a_disclosure_in_the_page_s_flow(self) -> None:
+        for name in ("index.html", NESTED):
+            page = self.page("/preview/", name)
+            menu = re.findall(r'<noscript>\s*<details class="finky-menu">(.*?)</details>\s*</noscript>', page, re.DOTALL)
+            self.assertEqual(len(menu), 1)
+            self.assertIn("<summary>Menu</summary>", menu[0])
+            links = re.findall(r'<a href="([^"]*)"', menu[0])
+            targets = [posixpath.normpath(posixpath.join(posixpath.dirname(name), link)) for link in links]
+            self.assertEqual(targets, [".", "guide", "guide/first-task", "guide/settings/limits"])
+            self.assertLess(page.index('class="md-header'), page.index('class="finky-menu"'))
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        self.assertRegex(styles, r'\.no-js \.md-sidebar--primary,\s*\.no-js \.md-header__button\[for="__drawer"\] \{\s*display: none;')
+        self.assertNotIn("#__drawer", styles)
+
+    def test_icons_on_the_accent_colour_can_be_seen_in_both_themes(self) -> None:
+        styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
+        under = re.findall(r"--md-accent-fg-color: var\((--[\w-]+)\);", styles)
+        over = re.findall(r"--md-accent-bg-color: var\((--[\w-]+)\);", styles)
+        self.assertEqual((len(under), len(over)), (1, 1))
+        for one, other in zip(themes(under[0], tokens), themes(over[0], tokens), strict=True):
+            self.assertGreaterEqual((max(one, other) + 0.05) / (min(one, other) + 0.05), 3)
+
+    def test_a_page_may_load_from_its_own_host_only(self) -> None:
+        self.assertIn('src="https://example.com/remote.png"', self.page("/", TASK))
+        for name in (*PAGES, TASK):
+            page = self.page("/", name)
+            found = re.findall(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)">', page)
+            self.assertEqual(len(found), 1, name)
+            policy = dict(part.strip().split(" ", 1) for part in found[0].split(";"))
+            self.assertEqual(policy["default-src"], "'self'")
+            self.assertEqual(policy["img-src"], "'self' data:")
+            self.assertEqual(policy["object-src"], "'none'")
+            # The renderer writes scripts and styles into its pages; no host is allowed besides.
+            self.assertEqual(policy["script-src"], "'self' 'unsafe-inline'")
+            self.assertEqual(policy["style-src"], "'self' 'unsafe-inline'")
+            first = re.search(r"<(?:link|script|style|body)\b", page)
+            self.assertLess(page.index("Content-Security-Policy"), first.start() if first else 0, name)
 
     def test_search_finds_its_worker_and_index_from_a_nested_page(self) -> None:
         for base, site in self.sites.items():
@@ -133,6 +194,19 @@ class DocsBuildTest(unittest.TestCase):
             self.assertIn("--hash=sha256:", entry)
         gate = (ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
         self.assertIn("uv pip install --require-hashes", gate)
+
+    def test_the_readme_s_commands_for_a_path_put_the_site_under_it(self) -> None:
+        readme = (ROOT / "docs-theme" / "README.md").read_text(encoding="utf-8")
+        blocks = [block for block in re.findall(r"```sh\n(.*?)```", readme, re.DOTALL) if "/preview/" in block]
+        self.assertEqual(len(blocks), 1)
+        lines = blocks[0].replace("\\\n", " ").replace("_site", str(self.site)).splitlines()
+        builds = [shlex.split(line) for line in lines if line.startswith("uv run python")]
+        self.assertEqual(len(builds), 2)
+        for command in builds:
+            subprocess.run([sys.executable, *command[3:]], cwd=ROOT, check=True, capture_output=True)
+        self.assertIn(f"python3 -m http.server --directory {self.site}", lines)
+        for path in ("index.html", "assets/css/docs.css", "docs/finkydeck/index.html"):
+            self.assertTrue((self.site / "preview" / path).is_file(), path)
 
     def test_the_published_site_has_no_docs(self) -> None:
         self.assertNotIn("build_docs", (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8"))

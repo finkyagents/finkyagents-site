@@ -33,6 +33,8 @@ echo "a long line that is wider than a narrow screen, so that its block has to s
 
 ![Two blue bars, one above the other](../images/sample.png)
 
+![An image from another host, which the page does not load](https://example.com/remote.png)
+
 ## Admonitions
 
 !!! note
