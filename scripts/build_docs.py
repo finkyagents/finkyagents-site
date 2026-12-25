@@ -52,6 +52,9 @@ def configuration(project: dict, tag: str, base: str, site_url: str, noindex: bo
 def build_docs(project: dict, tag: str, docs: Path, site: Path, base: str, site_url: str, noindex: bool = False) -> Path:
     """Render the docs into the site and return their folder there."""
     config = configuration(project, tag, base, site_url, noindex or base != "/")
+    # The copy would follow a link and publish a file of the machine that builds.
+    if links := [str(path) for path in (docs, *docs.rglob("*")) if path.is_symlink()]:
+        raise BuildError(f"symbolic link in the docs: {', '.join(links)}")
     if not (docs / "index.md").is_file():
         raise BuildError(f"{docs}: no index.md, the page the docs start on")
     # A failed strict build leaves half a site behind, so only a finished one is copied out.
