@@ -23,13 +23,14 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `src/pages/` | One HTML file per page. `name/index.html` is served at `/name/`. |
 | `src/partials/` | Pieces shared by the pages. `<!-- include: header -->` in a page is replaced by `header.html`. |
 | `src/assets/` | Stylesheets, the script, fonts and images, copied as they are. |
-| `projects.toml` | The projects and their status. The cards on the home page are built from it. |
+| `projects.toml` | The projects and their status. The cards on the home page and `/llms.txt` are built from it. |
 | `scripts/build.py` | The build. Output goes to `_site/`, which is not committed. |
+| `scripts/llms.py` | Writes `/llms.txt`, an index of the site and the released guides for agents. The build calls it. |
 | `docs-theme/` | The theme and the renderer's configuration for project docs. |
 | `scripts/build_docs.py` | Renders one project's docs into a built site. The deploy does not use it yet. |
 | `scripts/check.sh` | The gate: lint, type check, tests, and a check of the built pages and their links. |
 
-## Moving a card to a new release
+## Moving a project to a new release
 
 A project with a `release_tag` in `projects.toml` and no page of its own has a card that links to
 its repository as it was at that release: `https://github.com/<repository>/tree/<release_tag>`.
@@ -48,14 +49,26 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
 3. Set `docs_fallback` to the release's docs folder, `https://github.com/<repository>/tree/<release_tag>/docs`.
    The build refuses any other address. If the release has no such folder, remove the key; the page then
    has no docs link.
-4. Read the project's page against the release: its requirements, steps, limits and quoted names, and its
+4. Bring the project's `guides` in line with that release: `/llms.txt` links to each of them at
+   `release_tag`. Add the guides that are new in it, take out those that are gone, and keep the
+   titles the files have there. A guide that is only on the default branch waits for its release.
+5. Read the project's page against the release: its requirements, steps, limits and quoted names, and its
    pictures in `src/assets/img/<slug>/` against the release's `docs/images/`. A picture drawn for the page,
    such as FinkyDeck's task page, is drawn again where the release has changed what it shows.
-5. Run `sh scripts/check.sh`, then open the card's link and the page's links in a private window to see
+6. Run `sh scripts/check.sh`, then open the card's link and the page's links in a private window to see
    that they answer without signing in.
+7. Ask for each guide without signing in. Every line must start with `200`:
 
-Once the text of the project's page is approved and `page = true`, the card links to that page. Until
-then the page is a draft: it asks not to be indexed, and no other page links to it.
+   ```sh
+   python3 scripts/build.py
+   grep -o 'https://[^)#]*' _site/llms.txt | sort -u | while read -r url; do
+     curl -sS -o /dev/null -w '%{http_code} %{url}\n' "$url"
+   done
+   ```
+
+Once the text of the project's page is approved and `page = true`, the card links to that page;
+`/llms.txt` still links to the guides at `release_tag`. Until then the page is a draft: it asks not to
+be indexed, and no other page links to it.
 
 A project's `logo` is one image for the card and the page. It is added only once a release holds it.
 

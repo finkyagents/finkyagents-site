@@ -1,5 +1,5 @@
 """Build the site into _site/: copy the assets, join the partials into the pages, fill the project
-cards and the project pages from projects.toml, and write sitemap.xml and robots.txt.
+cards and the project pages from projects.toml, and write sitemap.xml, robots.txt and llms.txt.
 
     python scripts/build.py                                  the site as served at its own domain
     python scripts/build.py --base /name/ --site-url URL     the same site under a path of another host
@@ -21,6 +21,8 @@ import tomllib
 from html.parser import HTMLParser
 from pathlib import Path
 
+import llms
+
 ROOT = Path(__file__).resolve().parent.parent
 STATUSES = {"available": "Available", "preview": "Preview", "in development": "In development"}
 INCLUDE = re.compile(r"<!-- include: ([a-z0-9-]+) -->")
@@ -38,6 +40,9 @@ CANDIDATE = re.compile(r"([^\s,](?:\S*[^\s,])?)([^,]*)")
 RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+")
 # An image of this site: a picture of another host would be refused by the pages' content policy.
 LOGO = re.compile(r"/assets/img/(?:[\w-]+/)*[\w-]+\.(?:svg|png|webp)")
+# A Markdown file of a repository and, after a #, one of its headings. No part of the path starts with a
+# dot, so the address cannot climb out of the release it is put under.
+GUIDE_PATH = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*\.md(#[\w-]+)?", re.ASCII)
 NOINDEX = '<meta name="robots" content="noindex">'
 CHARSET = '<meta charset="utf-8">'
 
@@ -65,6 +70,7 @@ def load_projects(path: Path) -> list[dict]:
         check_docs_fallback(project)
         if "logo" in project and not (isinstance(project["logo"], str) and LOGO.fullmatch(project["logo"])):
             raise BuildError(f"projects.toml: logo {project['logo']!r} must be an image under /assets/img/")
+        check_guides(project)
     return projects
 
 
@@ -92,6 +98,19 @@ def check_docs_fallback(project: dict) -> None:
     address = f"https://github.com/{project['repository']}/tree/{project['release_tag']}/docs"
     if project["docs_fallback"] != address:
         raise BuildError(f"projects.toml: docs_fallback {project['docs_fallback']!r} must be {address}")
+
+
+def check_guides(project: dict) -> None:
+    """Refuse a guide that llms.txt could not link to at a release."""
+    guides = project.get("guides", [])
+    if guides and not project.get("repository"):
+        raise BuildError(f"projects.toml: {project['name']} has guides but no repository")
+    for guide in guides:
+        title, path = (guide.get("title"), guide.get("path")) if isinstance(guide, dict) else (None, None)
+        if not (isinstance(title, str) and re.fullmatch(r"[^\[\]\\\n]+", title)):
+            raise BuildError(f"projects.toml: a guide of {project['name']} needs a title without brackets: {guide!r}")
+        if not (isinstance(path, str) and GUIDE_PATH.fullmatch(path)):
+            raise BuildError(f"projects.toml: guide {path!r} must be a Markdown file of the repository, such as docs/a.md")
 
 
 def fill(template: str, values: dict[str, str]) -> str:
@@ -284,6 +303,7 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
     (out / "sitemap.xml").write_text(sitemap(listed), encoding="utf-8")
     robots = f"User-agent: *\nAllow: /\n\nSitemap: {site_url}{base}sitemap.xml\n"
     (out / "robots.txt").write_text(robots, encoding="utf-8")
+    llms.write(out, projects, base)
     return listed
 
 

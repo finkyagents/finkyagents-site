@@ -6,7 +6,8 @@ Structure: tags open and close in order, ids are unique, there is a language, on
 and one <h1>, every image has an alt text and valid srcset descriptors, and nothing is styled or
 scripted inline (the content policy forbids it).
 Links: a link, a poster or a srcset image that starts at the root must name a file or folder of the
-site, and an anchor must name an id on the page it points to. Links to other hosts are not followed.
+site, and an anchor must name an id on the page it points to. The Markdown links of each llms.txt are
+held to the same. Links to other hosts are not followed.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from build import CANDIDATE
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 SVG_SHAPES = {"path", "circle", "rect", "line", "polyline", "polygon", "ellipse"}  # written without an end tag
+MARKDOWN_LINK = re.compile(r"\]\(([^()\s]+)\)")
 # A width in pixels or a pixel density, with numbers as HTML writes them: ASCII digits only.
 DESCRIPTOR = re.compile(r"0*[1-9][0-9]*w|([0-9]+|[0-9]*\.[0-9]+)([eE][+-]?[0-9]+)?x")
 
@@ -168,20 +170,31 @@ def resolve(site: Path, base: str, page_file: Path, link: str) -> tuple[Path | N
     return target, parts.fragment
 
 
+def link_problems(site: Path, base: str, pages: dict[Path, Page], source: Path, links: list[str]) -> list[str]:
+    """The links of one file that lead nowhere inside the site."""
+    name = source.relative_to(site).as_posix()
+    problems = []
+    for link in links:
+        target, anchor = resolve(site, base, source, link)
+        if target is None:
+            continue
+        if not target.is_file():
+            problems.append(f"{name}: link {link!r} leads nowhere")
+        elif anchor and target in pages and anchor not in pages[target].ids:
+            problems.append(f"{name}: link {link!r} names an id that is not on the page")
+    return problems
+
+
 def check(site: Path, base: str) -> list[str]:
     pages = {path: parse(path) for path in sorted(site.rglob("*.html"))}
     problems = []
     for path, page in pages.items():
         name = path.relative_to(site).as_posix()
         problems += [f"{name}: {problem}" for problem in page.problems]
-        for link in page.links:
-            target, anchor = resolve(site, base, path, link)
-            if target is None:
-                continue
-            if not target.is_file():
-                problems.append(f"{name}: link {link!r} leads nowhere")
-            elif anchor and target in pages and anchor not in pages[target].ids:
-                problems.append(f"{name}: link {link!r} names an id that is not on the page")
+        problems += link_problems(site, base, pages, path, page.links)
+    for path in sorted(site.rglob("llms.txt")):
+        links = MARKDOWN_LINK.findall(path.read_text(encoding="utf-8"))
+        problems += link_problems(site, base, pages, path, links)
     if not pages:
         problems.append(f"{site}: no pages")
     return problems
