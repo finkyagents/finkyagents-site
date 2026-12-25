@@ -36,10 +36,10 @@ def luminance(lightness: float, chroma: float, hue: float) -> float:
     return sum(w * min(max(v, 0), 1) for w, v in ((0.2126, red), (0.7152, green), (0.0722, blue)))
 
 
-def themes(token: str, tokens: str) -> list[float]:
-    """The luminance of a token written as light-dark(light, dark), for each theme."""
-    colours = re.findall(rf"{token}: light-dark\(oklch\(([^)]+)\), oklch\(([^)]+)\)\);", tokens)[0]
-    return [luminance(*map(float, colour.split())) for colour in colours]
+def light(token: str, tokens: str) -> float:
+    """The luminance of the light side of a token written as light-dark(light, dark)."""
+    colour = re.findall(rf"{token}: light-dark\(oklch\(([^)]+)\), oklch\([^)]+\)\);", tokens)[0]
+    return luminance(*map(float, colour.split()))
 
 
 class DocsThemeTest(unittest.TestCase):
@@ -98,13 +98,20 @@ class DocsThemeTest(unittest.TestCase):
         self.assertRegex(styles, r'\.no-js \.md-sidebar--primary,\s*\.no-js \.md-header__button\[for="__drawer"\] \{\s*display: none;')
         self.assertNotIn("#__drawer", styles)
 
-    def test_icons_on_the_accent_colour_can_be_seen_in_both_themes(self) -> None:
+    def test_icons_on_the_accent_colour_can_be_seen(self) -> None:
         styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
         under = re.findall(r"--md-accent-fg-color: var\((--[\w-]+)\);", styles)
         over = re.findall(r"--md-accent-bg-color: var\((--[\w-]+)\);", styles)
         self.assertEqual((len(under), len(over)), (1, 1))
-        for one, other in zip(themes(under[0], tokens), themes(over[0], tokens), strict=True):
-            self.assertGreaterEqual((max(one, other) + 0.05) / (min(one, other) + 0.05), 3)
+        one, other = light(under[0], tokens), light(over[0], tokens)
+        self.assertGreaterEqual((max(one, other) + 0.05) / (min(one, other) + 0.05), 3)
+
+    def test_docs_are_light_whatever_the_system_asks_for(self) -> None:
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        self.assertRegex(styles, r":root \{\s*color-scheme: light;")
+        for name in (*PAGES, TASK):
+            page = self.page("/", name)
+            self.assertNotRegex(page, r"<source media=|logo-dark|data-md-color-scheme=")
 
     def test_a_page_may_load_from_its_own_host_only(self) -> None:
         self.assertIn('src="https://example.com/remote.png"', self.page("/", TASK))
