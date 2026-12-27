@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from importlib.metadata import version
 from pathlib import Path
 
@@ -53,10 +53,11 @@ def configuration(project: dict, tag: str, base: str, site_url: str, noindex: bo
 
 def check_renderer() -> None:
     """Refuse to render with other versions than the pinned ones, which are the ones that were looked at."""
-    pins = (THEME / "requirements.txt").read_text(encoding="utf-8")
-    for name, pin in re.findall(r"^(zensical[\w-]*)==(\S+)", pins, re.MULTILINE):
-        if version(name) != pin:
-            raise BuildError(f"{name} {version(name)} is installed, but docs-theme/requirements.txt pins {pin}")
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    for package in lock["package"]:
+        name, pin = package["name"], package.get("version")
+        if name.startswith("zensical") and version(name) != pin:
+            raise BuildError(f"{name} {version(name)} is installed, but uv.lock pins {pin}")
 
 
 def build_docs(project: dict, tag: str, docs: Path, site: Path, base: str, site_url: str, noindex: bool = False) -> Path:

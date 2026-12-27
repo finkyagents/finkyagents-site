@@ -15,9 +15,6 @@ lint() {
 }
 
 tests() {
-  # The docs renderer has its own pins; --inexact keeps a sync from removing it again.
-  uv sync --locked --inexact
-  uv pip install --require-hashes --python .venv -r docs-theme/requirements.txt
   uv run --locked python -m unittest discover -s tests
 }
 

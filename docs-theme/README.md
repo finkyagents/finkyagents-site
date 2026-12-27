@@ -12,11 +12,10 @@ Markdown and raster images, and an `index.md` the docs start on. It holds no ren
 
 ## Try it
 
-The renderer is installed apart from the other tools. A `uv sync` without `--inexact` removes it again.
+`uv sync --locked` installs the renderer with the other tools.
 
 ```sh
-uv sync --locked --inexact
-uv pip install --require-hashes --python .venv -r docs-theme/requirements.txt
+uv sync --locked
 uv run python scripts/build.py
 uv run python scripts/build_docs.py --project finkydeck --tag v1.2.3 --docs tests/docs-fixture
 python3 -m http.server --directory _site
@@ -48,7 +47,7 @@ uv run python scripts/stage_docs.py
 It fetches that commit from GitHub without credentials, keeps no copy of it, and writes two folders for each
 pinned project: `_staging/<project>/site`, the docs, and `_staging/<project>/trusted`, the same pages with
 none of the project's text or files. With no pin it writes nothing, and a failure leaves no `_staging/`.
-The installed renderer must be the version `requirements.txt` pins.
+The installed renderer must be the version `uv.lock` pins.
 
 - It takes Markdown and raster images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, in lower case) from
   `docs/`, and prints the names of the files it leaves out. The repository's social preview is left out too.
@@ -83,14 +82,9 @@ It uses `nav`, `config.site_name` and the values under `[project.extra]` in `zen
 
 ## Moving to another version of the renderer
 
-`requirements.txt` pins Zensical and everything it needs, the templates among them, with their hashes. To move:
-
-```sh
-echo 'zensical==<version>' | uv pip compile - --universal --generate-hashes --python-version 3.11 \
-  --no-header --no-annotate -o docs-theme/requirements.txt
-```
-
-The command drops the comment at the top of the file; put it back. Then:
+`pyproject.toml` pins Zensical, and `uv.lock` pins it and everything it needs, the templates among
+them, with their hashes. To move, set the version in the `docs` dependency group and run `uv lock`.
+Then:
 
 1. Run `sh scripts/check.sh`. The tests fail when a block, a class or a variable the theme uses is gone.
 2. Build the sample docs and open them at 1440×900 and 390×844, in both themes, with scripts on and
