@@ -54,9 +54,11 @@ def configuration(project: dict, tag: str, base: str, site_url: str, noindex: bo
 def check_renderer() -> None:
     """Refuse to render with other versions than the pinned ones, which are the ones that were looked at."""
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
-    for package in lock["package"]:
-        name, pin = package["name"], package.get("version")
-        if name.startswith("zensical") and version(name) != pin:
+    pins = {package["name"]: package.get("version") for package in lock["package"]}
+    for name in ("zensical", "zensical-ui"):
+        if not (pin := pins.get(name)):
+            raise BuildError(f"uv.lock does not pin {name}")
+        if version(name) != pin:
             raise BuildError(f"{name} {version(name)} is installed, but uv.lock pins {pin}")
 
 

@@ -47,11 +47,13 @@ uv run python scripts/stage_docs.py
 It fetches that commit from GitHub without credentials, keeps no copy of it, and writes two folders for each
 pinned project: `_staging/<project>/site`, the docs, and `_staging/<project>/trusted`, the same pages with
 none of the project's text or files. With no pin it writes nothing, and a failure leaves no `_staging/`.
+It replaces only an empty folder or one an earlier run made, which holds a `.staged-docs` file.
 The installed renderer must be the version `uv.lock` pins.
 
 - It takes Markdown and raster images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, in lower case) from
   `docs/`, and prints the names of the files it leaves out. The repository's social preview is left out too.
-- It refuses a symbolic link, a submodule, and a docs folder without an `index.md`.
+- It refuses a symbolic link, a submodule, a docs folder without an `index.md`, and names that differ only
+  in case.
 - It leaves out the notice that `docs/index.md` may hold for readers of the project's main branch: a block
   quote right under the title, between `<!-- development-notice:start -->` and
   `<!-- development-notice:end -->`, each on a line of its own. It refuses the comments anywhere else.

@@ -28,6 +28,8 @@ from build_docs import configuration, render
 KEPT = {".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"}
 # Images a project keeps beside its docs that belong to no page: the card GitHub shows for the repository.
 NOT_DOCS = {"images/social-preview.png"}
+# Marks a staging folder: the next run may replace it.
+MARKER = ".staged-docs"
 # A Git tree may hold any name, ".." too, so a name is checked before it becomes a path on this machine.
 NAME = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*", re.ASCII)
 # What a project writes under the title of docs/index.md for readers of its main branch: a block quote
@@ -67,9 +69,19 @@ def read_docs(project: dict, folder: Path, source: str) -> tuple[dict[str, bytes
             raise BuildError(f"{path!r}: a name may only have ASCII letters, digits, hyphens, dots and underscores")
         else:
             files[name] = git(folder, "cat-file", "blob", blob)
+    check_case(files)
     if "index.md" not in files:
         raise BuildError("no index.md in docs/, the page the docs start on")
     return files, left_out
+
+
+def check_case(names: dict[str, bytes]) -> None:
+    """Refuse names that a filesystem which ignores case would merge, as files or as the folders of pages."""
+    seen: dict[str, str] = {}
+    for name in names:
+        for path in (name, name.removesuffix(".md"), *map(str, PurePosixPath(name).parents)):
+            if (other := seen.setdefault(path.lower(), path)) != path:
+                raise BuildError(f"{other} and {path} differ only in case")
 
 
 def without_notice(files: dict[str, bytes]) -> dict[str, bytes]:
@@ -100,15 +112,24 @@ def stage_project(project: dict, out: Path, base: str, site_url: str, noindex: b
     return left_out
 
 
+def clear(out: Path) -> None:
+    """Delete the last staging. A folder that holds anything else is somebody's, and is refused."""
+    if out.exists():
+        if not out.is_dir() or (any(out.iterdir()) and not (out / MARKER).is_file()):
+            raise BuildError(f"{out}: not a staging folder, so it is not replaced")
+        shutil.rmtree(out)
+
+
 def stage(projects: list[dict], out: Path, base: str, site_url: str, noindex: bool = False, source: str = "https://github.com/") -> dict:
     """Stage every pinned project, or none. Returns the names of the files left out, by the project's slug."""
     published, target = (ROOT / "_site").resolve(), out.resolve()
     if target.is_relative_to(published) or published.is_relative_to(target):
         raise BuildError(f"{out}: staged docs stay out of the published site")
-    if out.exists():
-        shutil.rmtree(out)
+    clear(out)
     staged = {}
     for slug, project in ((project["slug"], project) for project in projects if "docs_commit" in project):
+        out.mkdir(parents=True, exist_ok=True)
+        (out / MARKER).touch()
         try:
             staged[slug] = stage_project(project, out / slug, base, site_url, noindex, source)
         except BuildError as error:
