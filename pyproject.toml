@@ -1,5 +1,6 @@
-# The site is built by the standard library alone; this file only pins the tools that check the
-# scripts: ruff and ty. `scripts/check.sh` runs them, locally and in CI.
+# The site is built by the standard library alone; this file only pins what else the scripts need:
+# ruff and ty, which check them, and Zensical, which renders project docs. `uv sync --locked`
+# installs all of it, so `scripts/check.sh` needs no network afterwards.
 [project]
 name = "finkyagents-site"
 version = "0"
@@ -8,9 +9,11 @@ dependencies = []
 
 [dependency-groups]
 dev = ["ruff==0.17.8", "ty==1.5.0"]
+docs = ["zensical==0.1.7"]
 
 [tool.uv]
 package = false
+default-groups = ["dev", "docs"]
 
 [tool.ruff]
 target-version = "py311"  # the oldest Python with tomllib, which the build reads projects.toml with

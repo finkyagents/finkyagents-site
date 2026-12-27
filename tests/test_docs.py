@@ -6,6 +6,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -203,14 +204,17 @@ class DocsBuildTest(unittest.TestCase):
         config = build_docs.configuration({**PROJECT, "page": True}, "v1.2.3", "/preview/", "https://example.org", True)
         self.assertIn('product_url = "/preview/finkydeck/"', config)
 
-    def test_the_gate_installs_a_renderer_pinned_with_hashes(self) -> None:
-        pins = (ROOT / "docs-theme" / "requirements.txt").read_text(encoding="utf-8")
-        self.assertRegex(pins, r"(?m)^zensical==\d+\.\d+\.\d+ ")
-        for entry in re.findall(r"^[a-z].*(?:\n[ \t]+.*)*", pins, re.MULTILINE):
-            self.assertRegex(entry, r"^[\w.-]+==[\w.]+ ")
-            self.assertIn("--hash=sha256:", entry)
+    def test_the_locked_sync_installs_the_pinned_renderer(self) -> None:
+        # The tests can then run with no network after one `uv sync --locked`.
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertIn("docs", project["tool"]["uv"]["default-groups"])
+        self.assertRegex(project["dependency-groups"]["docs"][0], r"^zensical==\d+\.\d+\.\d+$")
+        lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+        for package in lock["package"]:
+            for file in [*package.get("wheels", []), *filter(None, [package.get("sdist")])]:
+                self.assertTrue(file["hash"].startswith("sha256:"), file["url"])
         gate = (ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
-        self.assertIn("uv pip install --require-hashes", gate)
+        self.assertNotIn("uv pip install", gate)
 
     def test_the_readme_s_commands_for_a_path_put_the_site_under_it(self) -> None:
         readme = (ROOT / "docs-theme" / "README.md").read_text(encoding="utf-8")

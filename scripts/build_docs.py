@@ -16,11 +16,22 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 from build import RELEASE_TAG, ROOT, BuildError, fill, load_projects
 
 THEME = ROOT / "docs-theme"
+# Run by the process that renders, so the versions it checks are those of the renderer it imports.
+RENDERER = """
+import runpy, sys
+from importlib.metadata import version
+for name, pin in (argument.split("==") for argument in sys.argv[1:]):
+    if version(name) != pin:
+        sys.exit(f"{name} {version(name)} is installed, but uv.lock pins {pin}")
+sys.argv = ["zensical", "build", "--clean", "--strict"]
+runpy.run_module("zensical", run_name="__main__")
+"""
 
 
 def configuration(project: dict, tag: str, base: str, site_url: str, noindex: bool) -> str:
@@ -42,31 +53,46 @@ def configuration(project: dict, tag: str, base: str, site_url: str, noindex: bo
         "product_url": f"{base}{slug}/" if project.get("page") else f"{base}#{slug}",
         "release_tag": tag,
         "release_url": f"https://github.com/{project['repository']}/tree/{tag}",
-        "noindex": noindex,
+        "noindex": noindex or base != "/",
     }
     # A JSON string or boolean is written the same way in TOML.
     fields = {name: json.dumps(value, ensure_ascii=False) for name, value in values.items()}
     return fill((THEME / "zensical.toml").read_text(encoding="utf-8"), fields)
 
 
+def pinned_renderer() -> list[str]:
+    """The versions uv.lock pins, the ones that were looked at: nothing else may render."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    pins = {package["name"]: package.get("version") for package in lock["package"]}
+    names = ("zensical", "zensical-ui")
+    if unpinned := [name for name in names if not pins.get(name)]:
+        raise BuildError(f"uv.lock does not pin {', '.join(unpinned)}")
+    return [f"{name}=={pins[name]}" for name in names]
+
+
 def build_docs(project: dict, tag: str, docs: Path, site: Path, base: str, site_url: str, noindex: bool = False) -> Path:
     """Render the docs into the site and return their folder there."""
-    config = configuration(project, tag, base, site_url, noindex or base != "/")
+    config = configuration(project, tag, base, site_url, noindex)
     # The copy would follow a link and publish a file of the machine that builds.
     if links := [str(path) for path in (docs, *docs.rglob("*")) if path.is_symlink()]:
         raise BuildError(f"symbolic link in the docs: {', '.join(links)}")
     if not (docs / "index.md").is_file():
         raise BuildError(f"{docs}: no index.md, the page the docs start on")
+    return render(project["name"], config, docs, site / "docs" / project["slug"])
+
+
+def render(name: str, config: str, docs: Path, target: Path) -> Path:
+    """Render a folder of docs into the target and return it."""
+    pins = pinned_renderer()
     # A failed strict build leaves half a site behind, so only a finished one is copied out.
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         shutil.copytree(docs, work / "docs")
         (work / "zensical.toml").write_text(config, encoding="utf-8")
-        command = [sys.executable, "-I", "-m", "zensical", "build", "--clean", "--strict"]
+        command = [sys.executable, "-I", "-c", RENDERER, *pins]
         run = subprocess.run(command, cwd=work, capture_output=True, text=True, encoding="utf-8")  # noqa: S603  a fixed command
         if run.returncode:
-            raise BuildError(f"the docs of {project['name']} do not build:\n{run.stdout}{run.stderr}")
-        target = site / "docs" / project["slug"]
+            raise BuildError(f"the docs of {name} do not build:\n{run.stdout}{run.stderr}")
         shutil.rmtree(target, ignore_errors=True)
         shutil.copytree(work / "site", target)
     return target
