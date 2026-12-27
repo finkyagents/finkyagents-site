@@ -14,6 +14,7 @@ A failure leaves no staging folder. No deploy uses this script, and no copy of t
 from __future__ import annotations
 
 import argparse
+import codecs
 import os
 import re
 import shutil
@@ -37,6 +38,7 @@ NAME = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*", re.ASCII)
 NOTICE = re.compile(
     rb"\A(# [^\n]*\n\r?\n)<!-- development-notice:start -->\r?\n(?:>[^\n]*\n)+<!-- development-notice:end -->(?:\r?\n|\Z)"
 )
+MARKS = re.compile(rb"<!--\s*development-notice:(?:start|end)\s*-->")
 
 
 def git(folder: Path, *command: str) -> bytes:
@@ -70,6 +72,7 @@ def read_docs(project: dict, folder: Path, source: str) -> tuple[dict[str, bytes
         else:
             files[name] = git(folder, "cat-file", "blob", blob)
     check_case(files)
+    check_front_matter(files)
     if "index.md" not in files:
         raise BuildError("no index.md in docs/, the page the docs start on")
     return files, left_out
@@ -84,10 +87,18 @@ def check_case(names: dict[str, bytes]) -> None:
                 raise BuildError(f"{other} and {path} differ only in case")
 
 
+def check_front_matter(files: dict[str, bytes]) -> None:
+    """Refuse front matter: the renderer lets it name a template that replaces the site's on that page."""
+    # Any first line that opens with the dashes, so that the renderer's reading of it need not be copied.
+    opening = (name for name, content in files.items() if content.removeprefix(codecs.BOM_UTF8).startswith(b"---"))
+    if opened := [name for name in opening if name.endswith(".md")]:
+        raise BuildError(f"{', '.join(opened)}: front matter is not allowed, as it can select the page's template")
+
+
 def without_notice(files: dict[str, bytes]) -> dict[str, bytes]:
     """The files without the index's development notice; every other byte stays as it is."""
     files = {**files, "index.md": NOTICE.sub(rb"\1", files["index.md"])}
-    if marked := [name for name, content in files.items() if name.endswith(".md") and b"development-notice:" in content]:
+    if marked := [name for name, content in files.items() if name.endswith(".md") and MARKS.search(content)]:
         raise BuildError(f"{', '.join(marked)}: only one development notice, right under the title of index.md, can be left out")
     return files
 

@@ -48,10 +48,12 @@ It fetches that commit from GitHub without credentials, keeps no copy of it, and
 pinned project: `_staging/<project>/site`, the docs, and `_staging/<project>/trusted`, the same pages with
 none of the project's text or files. With no pin it writes nothing, and a failure leaves no `_staging/`.
 It replaces only an empty folder or one an earlier run made, which holds a `.staged-docs` file.
-The installed renderer must be the version `uv.lock` pins.
+The renderer that runs must be the version `uv.lock` pins.
 
 - It takes Markdown and raster images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, in lower case) from
   `docs/`, and prints the names of the files it leaves out. The repository's social preview is left out too.
+- It refuses front matter, a page whose first line starts with `---`: there a page can name a template in
+  place of the site's. A page cannot open with a horizontal rule written that way either.
 - It refuses a symbolic link, a submodule, a docs folder without an `index.md`, and names that differ only
   in case.
 - It leaves out the notice that `docs/index.md` may hold for readers of the project's main branch: a block
