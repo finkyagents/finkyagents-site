@@ -114,6 +114,11 @@ class StageTest(unittest.TestCase):
             page = f"{start}template: redirect.html\n---\n# Page\n"
             self.refuse("guide/index.md.*front matter", self.project(self.commit({"docs/guide/index.md": page})))
 
+    def test_a_page_may_start_with_a_longer_rule(self) -> None:
+        for start in ("----\n", "--- - -\n"):
+            self.stage(self.project(self.commit({"docs/guide/index.md": f"{start}\n# Page\n"})))
+            self.assertIn("<hr", (self.out / "sample/site/guide/index.html").read_text(encoding="utf-8"))
+
     def test_only_markdown_and_raster_images_are_taken(self) -> None:
         commit = self.commit(dict.fromkeys([f"docs/{name}" for name in UNRELATED] + ["zensical.toml"], "raise SystemExit\n"))
         self.assertEqual(self.stage(self.project(commit)), {"sample": UNRELATED})
