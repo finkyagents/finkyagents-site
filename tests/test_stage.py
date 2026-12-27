@@ -110,8 +110,9 @@ class StageTest(unittest.TestCase):
     def test_only_markdown_and_raster_images_are_taken(self) -> None:
         commit = self.commit(dict.fromkeys([f"docs/{name}" for name in UNRELATED] + ["zensical.toml"], "raise SystemExit\n"))
         self.assertEqual(self.stage(self.project(commit)), {"sample": UNRELATED})
-        self.stage(self.project(), out=self.work / "without")
-        self.assertEqual(differing(self.out, self.work / "without"), set())
+        for name in ("without", "again"):
+            self.stage(self.project(), out=self.work / name)
+            self.assertEqual(differing(self.out, self.work / name), set())
 
     def test_the_trusted_set_has_the_same_pages_and_nothing_of_the_project(self) -> None:
         self.stage(self.project())
@@ -126,15 +127,21 @@ class StageTest(unittest.TestCase):
             self.assertEqual(scripts[0], scripts[1])
             self.assertEqual(bool(scripts[0]), name in pages)
 
-    def test_the_same_pin_gives_the_same_files(self) -> None:
-        for out in (self.out, self.work / "again"):
-            self.stage(self.project(), out=out)
-        self.assertEqual(differing(self.out, self.work / "again"), set())
-
-    def test_without_a_pin_nothing_is_staged(self) -> None:
+    def test_a_folder_that_is_not_a_staging_folder_is_kept(self) -> None:
         self.out.mkdir()
-        self.assertEqual(self.stage({"slug": "sample"}), {})
-        self.assertFalse(self.out.exists())
+        (self.out / "notes.md").write_text("mine", encoding="utf-8")
+        for project in (self.project(), {"slug": "sample"}):
+            with self.assertRaisesRegex(build.BuildError, "not a staging folder"):
+                self.stage(project)
+        self.assertEqual(files(self.out), {"notes.md"})
+
+    def test_names_that_differ_only_in_case_are_refused(self) -> None:
+        blob = self.git("rev-parse", "HEAD:docs/guide/index.md")
+        for names in (("Notes.md", "notes.md"), ("Images/one.png",), ("Setup.md", "setup/one.md")):
+            self.git("read-tree", self.pinned)
+            for name in names:
+                self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},docs/{name}")
+            self.refuse("differ only in case", self.project(self.git("commit-tree", self.git("write-tree"), "-m", "Case")))
 
     def test_what_cannot_be_staged_leaves_nothing(self) -> None:
         self.refuse("git fetch", self.project("0" * 40))
@@ -178,9 +185,14 @@ class StageTest(unittest.TestCase):
             stage_docs.stage([self.project()], self.out, "/", "https://example.org", source=f"http://127.0.0.1:{server.server_port}/")
         self.assertEqual(set(asked), {None})
 
-    def test_another_version_of_the_renderer_is_refused(self) -> None:
+    def test_another_renderer_than_the_locked_one_is_refused(self) -> None:
         with mock.patch.object(build_docs, "version", return_value="0.0.1"):
             self.refuse("zensical 0.0.1 is installed", self.project())
+        lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
+        for name in ("zensical", "zensical-ui"):
+            (self.work / "uv.lock").write_text(lock.replace(f'name = "{name}"\nversion', 'name = "other"\nversion'), encoding="utf-8")
+            with mock.patch.object(build_docs, "ROOT", self.work), self.assertRaisesRegex(build.BuildError, f"not pin {name}$"):
+                build_docs.check_renderer()
 
     def test_the_published_site_never_holds_staged_docs(self) -> None:
         # A root of its own: a staging that is not refused deletes the folder first.
