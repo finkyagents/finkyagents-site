@@ -10,6 +10,9 @@
 #               at each release: the README says how. The card does not use it once page is true; the
 #               project's page takes its version and links from it
 #   docs_fallback  the repository's docs folder at release_tag, opened signed out first; optional
+#   docs_tag    the release the hosted docs are taken from, and
+#   docs_commit the full ID of that release's commit, the only one the docs are read from; both or neither.
+#               scripts/stage_docs.py renders them into a staging folder; the site does not hold them yet
 #   logo        a released, square image of this site, shown beside the name on the card and page; optional
 #   guides      Markdown files of the repository as of release_tag, for /llms.txt: each has the title the
 #               file or its section has there, and a path, with #heading for a section. List only what

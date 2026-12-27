@@ -1,5 +1,6 @@
 # Build output
 _site/
+_staging/
 
 # Agent skills, worktrees and settings that stay on the contributor's machine
 .claude/skills/

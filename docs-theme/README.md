@@ -36,11 +36,34 @@ python3 -m http.server --directory _site
 
 The sample docs are then at http://localhost:8000/preview/docs/finkydeck/.
 
+## Stage the docs of a release
+
+A project is pinned by two keys in `projects.toml`: `docs_tag`, the release, and `docs_commit`, the full ID
+of its commit. The tag is what readers see and the commit is what is read; nothing compares the two yet.
+
+```sh
+uv run python scripts/stage_docs.py
+```
+
+It fetches that commit from GitHub without credentials, keeps no copy of it, and writes two folders for each
+pinned project: `_staging/<project>/site`, the docs, and `_staging/<project>/trusted`, the same pages with
+none of the project's text or files. With no pin it writes nothing, and a failure leaves no `_staging/`.
+The installed renderer must be the version `requirements.txt` pins.
+
+- It takes Markdown and raster images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, in lower case) from
+  `docs/`, and prints the names of the files it leaves out. The repository's social preview is left out too.
+- It refuses a symbolic link, a submodule, and a docs folder without an `index.md`.
+- It leaves out the notice that `docs/index.md` may hold for readers of the project's main branch: a block
+  quote right under the title, between `<!-- development-notice:start -->` and
+  `<!-- development-notice:end -->`, each on a line of its own. It refuses the comments anywhere else.
+
+To look at the staged docs, copy a `site` folder to `docs/<project>/` of a site built with the same `--base`.
+
 ## Docs are not published yet
 
-The deploy does not call `build_docs.py`. The renderer writes inline scripts into each page, and
-`scripts/check_site.py` refuses them, so a site with docs in it does not pass the gate. Docs can be
-published once a check of those scripts and a content policy that names them exist.
+The deploy calls neither `build_docs.py` nor `stage_docs.py`. The renderer writes inline scripts into
+each page, and `scripts/check_site.py` refuses them, so a site with docs in it does not pass the gate.
+Docs can be published once a check of those scripts and a content policy that names them exist.
 
 ## The overridden template
 

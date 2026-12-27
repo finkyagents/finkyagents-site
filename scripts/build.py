@@ -37,7 +37,7 @@ ADDRESS_ATTRIBUTES = {"href", "xlink:href", "src", "srcset", "poster"}
 CANDIDATE = re.compile(r"([^\s,](?:\S*[^\s,])?)([^,]*)")
 # A published release is tagged with a plain version. Anything else, such as a branch name or a
 # pre-release, would send readers to something that was never released.
-RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+")
+RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+", re.ASCII)
 # An image of this site: a picture of another host would be refused by the pages' content policy.
 LOGO = re.compile(r"/assets/img/(?:[\w-]+/)*[\w-]+\.(?:svg|png|webp)")
 # A Markdown file of a repository and, after a #, one of its headings. No part of the path starts with a
@@ -68,6 +68,7 @@ def load_projects(path: Path) -> list[dict]:
             raise BuildError(f"projects.toml: {project['name']} has the unknown status {project['status']!r}")
         check_repository(project)
         check_docs_fallback(project)
+        check_docs_pin(project)
         if "logo" in project and not (isinstance(project["logo"], str) and LOGO.fullmatch(project["logo"])):
             raise BuildError(f"projects.toml: logo {project['logo']!r} must be an image under /assets/img/")
         check_guides(project)
@@ -98,6 +99,21 @@ def check_docs_fallback(project: dict) -> None:
     address = f"https://github.com/{project['repository']}/tree/{project['release_tag']}/docs"
     if project["docs_fallback"] != address:
         raise BuildError(f"projects.toml: docs_fallback {project['docs_fallback']!r} must be {address}")
+
+
+def check_docs_pin(project: dict) -> None:
+    """Refuse a pin that does not name one release and the one commit its docs are read from."""
+    tag, commit = project.get("docs_tag"), project.get("docs_commit")
+    if tag is None and commit is None:
+        return
+    if tag is None or commit is None:
+        raise BuildError(f"projects.toml: {project['name']} must have both docs_tag and docs_commit, or neither")
+    if not project.get("repository"):
+        raise BuildError(f"projects.toml: {project['name']} has a docs_tag but no repository")
+    if not (isinstance(tag, str) and RELEASE_TAG.fullmatch(tag)):
+        raise BuildError(f"projects.toml: docs_tag {tag!r} must be a version tag such as v1.2.3")
+    if not (isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit)):
+        raise BuildError(f"projects.toml: docs_commit {commit!r} must be a full commit ID of 40 hexadecimal digits")
 
 
 def check_guides(project: dict) -> None:
