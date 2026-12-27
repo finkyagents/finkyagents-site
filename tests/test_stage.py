@@ -102,10 +102,17 @@ class StageTest(unittest.TestCase):
         start, *_, end = NOTICE.splitlines(keepends=True)
         for index in (TITLE + NOTICE + BODY, TITLE + BODY):
             self.assertEqual(stage_docs.without_notice({"index.md": index.encode()}), {"index.md": (TITLE + BODY).encode()})
+        prose = (TITLE + "The key is `development-notice:start`.\n").encode()
+        self.assertEqual(stage_docs.without_notice({"index.md": prose}), {"index.md": prose})
         for wrong in (start + BODY, BODY + end, NOTICE + BODY + NOTICE, BODY + NOTICE, start + "> Notice.\n" + BODY + end):
             with self.assertRaisesRegex(build.BuildError, "development notice"):
                 stage_docs.without_notice({"index.md": (TITLE + wrong).encode()})
         self.refuse("guide/index.md.*development notice", self.project(self.commit({"docs/guide/index.md": TITLE + NOTICE})))
+
+    def test_a_page_cannot_select_its_template(self) -> None:
+        for start in ("---\n", "\ufeff--- \t\r\n"):
+            page = f"{start}template: redirect.html\n---\n# Page\n"
+            self.refuse("guide/index.md.*front matter", self.project(self.commit({"docs/guide/index.md": page})))
 
     def test_only_markdown_and_raster_images_are_taken(self) -> None:
         commit = self.commit(dict.fromkeys([f"docs/{name}" for name in UNRELATED] + ["zensical.toml"], "raise SystemExit\n"))
@@ -186,13 +193,18 @@ class StageTest(unittest.TestCase):
         self.assertEqual(set(asked), {None})
 
     def test_another_renderer_than_the_locked_one_is_refused(self) -> None:
-        with mock.patch.object(build_docs, "version", return_value="0.0.1"):
-            self.refuse("zensical 0.0.1 is installed", self.project())
         lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
         for name in ("zensical", "zensical-ui"):
             (self.work / "uv.lock").write_text(lock.replace(f'name = "{name}"\nversion', 'name = "other"\nversion'), encoding="utf-8")
-            with mock.patch.object(build_docs, "ROOT", self.work), self.assertRaisesRegex(build.BuildError, f"not pin {name}$"):
-                build_docs.check_renderer()
+            with mock.patch.object(build_docs, "ROOT", self.work):
+                self.refuse(f"not pin {name}", self.project())
+        # This process finds an installation with the pinned version; the one that renders does not.
+        (self.work / "zensical-0.0.1.dist-info").mkdir()
+        (self.work / "zensical-0.0.1.dist-info" / "METADATA").write_text("Name: zensical\nVersion: 0.0.1\n", encoding="utf-8")
+        other = re.sub(r'(name = "zensical"\nversion = )"[^"]+"', r'\1"0.0.1"', lock)
+        (self.work / "uv.lock").write_text(other, encoding="utf-8")
+        with mock.patch.object(build_docs, "ROOT", self.work), mock.patch.object(sys, "path", [str(self.work), *sys.path]):
+            self.refuse("is installed, but uv.lock pins 0.0.1", self.project())
 
     def test_the_published_site_never_holds_staged_docs(self) -> None:
         # A root of its own: a staging that is not refused deletes the folder first.
