@@ -39,6 +39,9 @@ NOTICE = re.compile(
     rb"\A(# [^\n]*\n\r?\n)<!-- development-notice:start -->\r?\n(?:>[^\n]*\n)+<!-- development-notice:end -->(?:\r?\n|\Z)"
 )
 MARKS = re.compile(rb"<!--\s*development-notice:(?:start|end)\s*-->")
+# The first line that starts front matter for the pinned renderer, which may then name a template.
+# A longer row of dashes is a horizontal rule.
+FRONT_MATTER = re.compile(rb"---[ \t]*\r?\n")
 
 
 def git(folder: Path, *command: str) -> bytes:
@@ -89,8 +92,7 @@ def check_case(names: dict[str, bytes]) -> None:
 
 def check_front_matter(files: dict[str, bytes]) -> None:
     """Refuse front matter: the renderer lets it name a template that replaces the site's on that page."""
-    # Any first line that opens with the dashes, so that the renderer's reading of it need not be copied.
-    opening = (name for name, content in files.items() if content.removeprefix(codecs.BOM_UTF8).startswith(b"---"))
+    opening = (name for name, content in files.items() if FRONT_MATTER.match(content.removeprefix(codecs.BOM_UTF8)))
     if opened := [name for name in opening if name.endswith(".md")]:
         raise BuildError(f"{', '.join(opened)}: front matter is not allowed, as it can select the page's template")
 
