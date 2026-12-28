@@ -29,7 +29,6 @@ ROUTES = {
 HOSTED = {"": "start", "first-task/": "on-windows", "settings/ports/": "default-ports"}
 
 
-@unittest.skip("the build does not place the links to single guides yet")
 class GuideLinksTest(unittest.TestCase):
     """Where a project's page leads for the guides it names, on GitHub and in the hosted docs."""
 
@@ -73,6 +72,14 @@ class GuideLinksTest(unittest.TestCase):
         for pin in ("v1.2.2", "v1.2.4"):
             with self.subTest(pin):
                 self.assertEqual(self.links(*ROUTES, pin=pin), [BLOB + path for path in ROUTES])
+
+    def test_a_list_of_the_hosted_docs_can_link_their_guides_whatever_the_page_describes(self) -> None:
+        self.links("docs/index.md", pin="v1.2.2")
+        project = next(project for project in build.load_projects(self.site.projects) if project["slug"] == "two")
+        for path, route in ROUTES.items():
+            self.assertEqual(build.guide_address(project, path, "v1.2.2", "v1.2.2", self.site.out), f"/docs/two/{route}")
+        outside = build.guide_address(project, "SECURITY.md", "v1.2.2", "v1.2.2", self.site.out)
+        self.assertEqual(outside, "https://github.com/owner/two/blob/v1.2.2/SECURITY.md")
 
     def test_a_guide_that_the_list_does_not_have_is_refused(self) -> None:
         for path in ("docs/gone.md", "docs/gone.md#on-windows", "docs/first-task.md#", "docs/first-task.md#on windows", "docs/", "README.md"):

@@ -255,7 +255,6 @@ class RoutesTest(test_release.ReleaseTest):
         self.publish(tag)
         return {key: self.fallback(tag)[key] for key in ("release_tag", "docs_fallback")}
 
-    @unittest.skip("the build does not place the links to single guides yet")
     def test_the_finkydeck_page_opens_each_guide_where_its_release_is(self) -> None:
         pinned = self.listed()
         pinned |= self.at(pinned["docs_tag"])
@@ -279,7 +278,6 @@ class RoutesTest(test_release.ReleaseTest):
             self.assertIn(("Source of v99.0.0", "https://github.com/example/sample/tree/v99.0.0"), links)
             self.assertIn(("release v99.0.0", "https://github.com/example/sample/releases/tag/v99.0.0"), links)
 
-    @unittest.skip("the build does not place the links to single guides yet")
     def test_docs_without_a_heading_that_the_page_names_are_not_promoted(self) -> None:
         project = self.listed()
         self.commit("# Your first development task\n\n## 1. Make the starting repository\n", "docs/first-task.md")

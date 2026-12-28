@@ -223,6 +223,18 @@ writes the pages again once it has put the verified docs in, so a link is there 
 | `/llms.txt` | Guides at `release_tag` on GitHub | Names `/docs/` too |
 | `/sitemap.xml` | No docs | The docs pages, unless they ask not to be indexed |
 
+A project's page names a guide by its file, `<a href="{{ guide docs/first-task.md#on-windows }}">`, and the build
+writes the address. The page describes `release_tag`, so its guides are always those of that release:
+
+| The project's docs pin | A guide under `docs/` | A file outside `docs/`, such as `SECURITY.md` |
+|---|---|---|
+| At `release_tag` | Its hosted page, with the heading | On GitHub at `release_tag` |
+| At another release, or none | On GitHub at `release_tag`, with the heading | On GitHub at `release_tag` |
+
+The build refuses a file that the project's `guides` do not name, and `promote_docs.py` refuses hosted docs that lack
+the page or the heading. A heading on GitHub is not checked: step 7 of
+[Moving a project to a new release](#moving-a-project-to-a-new-release) opens those links.
+
 The rest follows each project's own pin. With one, the docs link of its page leads to `/docs/<slug>/`, and
 its guides in `/llms.txt` and `/docs/<slug>/llms.txt` lead there too, and both list every other page of its
 docs by the page's heading. A guide of a page or section that the pinned release lacks is left out. Without a
