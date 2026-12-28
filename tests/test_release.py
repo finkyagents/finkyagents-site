@@ -35,7 +35,10 @@ def contents(folder: Path) -> dict[str, bytes]:
 def render(name: str, config: str, docs: Path, target: Path) -> Path:
     """A renderer without scripts, whose pages the site's own check accepts."""
     target.mkdir(parents=True)
-    (target / "index.html").write_text(PAGE.format((docs / "index.md").read_text(encoding="utf-8").strip()), encoding="utf-8")
+    page = PAGE.format((docs / "index.md").read_text(encoding="utf-8").strip())
+    if "noindex = true" in config:
+        page = page.replace("<head>", f"<head>{build.NOINDEX}")
+    (target / "index.html").write_text(page, encoding="utf-8")
     return target
 
 
@@ -113,9 +116,9 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(len(problems), 1, (message, project))
             self.assertRegex(problems[0], f"(?s)^sample: .*{message}")
 
-    def promote(self, *projects: dict) -> list[str]:
+    def promote(self, *projects: dict, base: str = "/", noindex: bool = False) -> list[str]:
         with mock.patch.object(build_docs, "render", render):
-            return promote_docs.promote([*projects], self.site, "/", "https://example.org", source=self.source)
+            return promote_docs.promote([*projects], self.site, base, "https://example.org", noindex, self.source)
 
     def refuse_promotion(self, message: str, *projects: dict) -> None:
         """The site, with the docs of an earlier promotion in it, is the same after the refusal."""
@@ -251,7 +254,7 @@ class PromotionTest(ReleaseTest):
         (self.site / "docs/sample/old.html").write_text(PAGE.format("Old"), encoding="utf-8")
         self.promote(self.pin())
         built = contents(self.work / "built")
-        self.assertEqual(set(built), {"_site/index.html", "_site/llms.txt", "_site/docs/sample/index.html", "_site/docs/sample/llms.txt"})
+        self.assertEqual(set(built), {"_site/index.html", "_site/llms.txt", "_site/sitemap.xml", "_site/docs/sample/index.html", "_site/docs/sample/llms.txt"})
         page = PAGE.format("Guides of 0.3.0")
         self.assertEqual(built["_site/docs/sample/index.html"], check_docs.with_policy(page, check_docs.policy(page)).encode())
 
@@ -265,6 +268,22 @@ class PromotionTest(ReleaseTest):
             self.assertIn("- [Start](/docs/sample/)", index)
             self.assertIn("/example/sample/refs/tags/v0.3.0/SECURITY.md", index)
             self.assertNotIn("v0.4.0", index)
+
+    def test_the_sitemap_lists_the_docs_only_once_they_are_in_the_site_and_may_be_indexed(self) -> None:
+        home, docs = (f"<loc>https://example.org/{path}</loc>" for path in ("", "docs/sample/"))
+        build.write_sitemap(self.site, "/", "https://example.org")
+        before = (self.site / "sitemap.xml").read_text(encoding="utf-8")
+        self.promote(self.fallback())
+        self.assertEqual((self.site / "sitemap.xml").read_text(encoding="utf-8"), before)
+        self.assertIn(home, before)
+        self.assertNotIn(docs, before)
+        self.promote(self.pin())
+        listed = (self.site / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertEqual((listed.count("<loc>"), home in listed, docs in listed), (2, True, True))
+        (self.site / "index.html").write_text(PAGE.format("Home").replace("<head>", f"<head>{build.NOINDEX}"), encoding="utf-8")
+        for base in ("/", "/preview/"):
+            self.promote(self.pin(), base=base, noindex=base == "/")
+            self.assertNotIn("<loc>", (self.site / "sitemap.xml").read_text(encoding="utf-8"))
 
     def test_a_pin_with_a_fallback_that_does_not_answer_changes_nothing(self) -> None:
         project = {**self.pin(), **self.fallback()}
@@ -344,7 +363,7 @@ class PromotionTest(ReleaseTest):
         project = self.fallback()
         shutil.rmtree(self.site / "docs")
         self.assertEqual(self.promote(project), [])
-        self.assertEqual((set(contents(self.site)), self.asked), ({"index.html", "llms.txt"}, []))
+        self.assertEqual((set(contents(self.site)), self.asked), ({"index.html", "llms.txt", "sitemap.xml"}, []))
 
     def test_the_deploy_promotes_before_it_uploads(self) -> None:
         workflow = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
