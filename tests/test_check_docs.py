@@ -194,6 +194,12 @@ class PageTest(unittest.TestCase):
             self.assertEqual(len(found), 1, srcset)
             self.assertRegex(found[0], "^line 2: srcset holds a '.*:' address$")
 
+    def test_a_srcset_is_parted_as_a_browser_parts_it(self) -> None:
+        # Only HTML's own white space ends an address, and a comma in parentheses ends no image.
+        for srcset in ("a.png 1x, \x01\x0bjavascript:x 2x", "a.png 1x, \x01\x1fjavascript:x 2x", "a.png (x,y),javascript:x 2x"):
+            found = self.problems(f'<img alt="" srcset="{srcset}">')
+            self.assertEqual(found, ["line 2: srcset holds a 'javascript:' address"], repr(srcset))
+
 
 class FileTest(FolderTest):
     def test_an_avif_file_names_an_avif_brand(self) -> None:
@@ -212,10 +218,11 @@ class FileTest(FolderTest):
             "after.avif": box(b"isom") + b"avif",
             "cut.avif": box(b"isom", b"avif")[:18],
             "huge.avif": (1 << 24).to_bytes(4, "big") + box(b"avif")[4:],
+            "partial.avif": box(b"avif", b"x"),
         }
         for name, content in files.items():
             (built / name).write_bytes(content)
-        self.assertEqual([problem.split(": ")[0] for problem in check_docs.check(built, trusted)], ["after.avif", "cut.avif", "huge.avif", "video.avif"])
+        self.assertEqual([problem.split(": ")[0] for problem in check_docs.check(built, trusted)], ["after.avif", "cut.avif", "huge.avif", "partial.avif", "video.avif"])
 
     def test_files_are_the_renderer_s_or_raster_images(self) -> None:
         same = {"a.js": "1", "search.json": "{}"}
