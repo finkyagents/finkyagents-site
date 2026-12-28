@@ -51,18 +51,21 @@ class DocsThemeTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
         cls.sites = {"/": Path(folder.name) / "root", "/preview/": Path(folder.name) / "preview"}
+        cls.staging = Path(folder.name) / "staging"
         for base, site in cls.sites.items():
             build.build(ROOT / "src", ROOT / "projects.toml", site, base, "https://example.org")
-            build_docs.build_docs(PROJECT, "v9.8.7", FIXTURE, site, base, "https://example.org")
+            build_docs.build_docs(PROJECT, "v9.8.7", FIXTURE, site, base, "https://example.org", staging=cls.staging / site.name)
 
     def page(self, base: str, name: str) -> str:
         return (self.sites[base] / "docs" / "finkydeck" / name).read_text(encoding="utf-8")
 
-    def test_the_renderer_s_scripts_are_all_the_site_check_refuses(self) -> None:
+    def test_the_site_check_passes_docs_only_beside_their_trusted_pages(self) -> None:
         for base, site in self.sites.items():
+            self.assertEqual(check_site.check(site, base, self.staging / site.name), [])
             problems = check_site.check(site, base)
-            self.assertTrue(problems, "docs stay out of the published site while their scripts are not checked")
-            self.assertEqual([p for p in problems if not re.fullmatch(r"docs/.*: inline script", p)], [])
+            self.assertTrue(problems, "docs that nothing was compared with do not pass")
+            self.assertIn("docs/finkydeck: no trusted build", problems)
+            self.assertEqual([p for p in problems if not re.fullmatch(r"docs/.*: (inline script|no trusted build)", p)], [])
 
     def test_every_page_leads_to_the_hub_the_product_and_the_release(self) -> None:
         for base in self.sites:
@@ -129,13 +132,7 @@ class DocsThemeTest(unittest.TestCase):
             page = self.page("/", name)
             found = re.findall(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)">', page)
             self.assertEqual(len(found), 1, name)
-            policy = dict(part.strip().split(" ", 1) for part in found[0].split(";"))
-            self.assertEqual(policy["default-src"], "'self'")
-            self.assertEqual(policy["img-src"], "'self' data:")
-            self.assertEqual(policy["object-src"], "'none'")
-            # The renderer writes scripts and styles into its pages; no host is allowed besides.
-            self.assertEqual(policy["script-src"], "'self' 'unsafe-inline'")
-            self.assertEqual(policy["style-src"], "'self' 'unsafe-inline'")
+            self.assertNotIn("unsafe", found[0])
             first = re.search(r"<(?:link|script|style|body)\b", page)
             self.assertLess(page.index("Content-Security-Policy"), first.start() if first else 0, name)
 

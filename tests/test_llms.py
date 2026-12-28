@@ -69,7 +69,9 @@ class LlmsTest(unittest.TestCase):
                 self.site.write(f"_site/docs/{slug}/{page}index.html", text.replace("<h1>", '<h1 id="models">'))
         if pins:
             llms.write(self.site.out, build.load_projects(self.site.projects), base, pins)
-        self.assertEqual(check_site.check(self.site.out, base), [])
+        # The stand-in pages have no trusted build; their links and structure are what matters here.
+        problems = check_site.check(self.site.out, base)
+        self.assertEqual([p for p in problems if not re.fullmatch(r"docs/[a-z]+: no trusted build", p)], [])
         self.assertEqual(list(self.site.out.rglob("llms-full.txt")), [])
         return self.site.read("llms.txt")
 
@@ -152,10 +154,10 @@ class LlmsTest(unittest.TestCase):
         self.index(ONE, "/preview/")
         for link in ("/preview/docs/one/", "/two/", "/preview/two/#gone"):
             with self.subTest(link):
-                self.site.write("_site/docs/llms.txt", f"- [Gone]({link})\n- [Home](/preview/)\n")
+                self.site.write("_site/guides/llms.txt", f"- [Gone]({link})\n- [Home](/preview/)\n")
                 problems = check_site.check(self.site.out, "/preview/")
                 self.assertEqual(len(problems), 1, problems)
-                self.assertIn(f"docs/llms.txt: link {link!r}", problems[0])
+                self.assertIn(f"guides/llms.txt: link {link!r}", problems[0])
 
 
 class PublishedIndexTest(unittest.TestCase):

@@ -98,6 +98,15 @@ class StageTest(unittest.TestCase):
                 self.assertIn(kept, page)
             self.assertEqual(build.NOINDEX in page, base != "/")
 
+    def test_a_folder_may_be_named_like_a_page(self) -> None:
+        folders = ("more.md", "reference.html")
+        for folder in folders:
+            (self.docs / folder).mkdir()
+        self.stage(self.project(self.commit({f"docs/{folder}/first.md": "# First\n" for folder in folders})))
+        for name in ("site", "trusted"):
+            for folder in folders:
+                self.assertIn(f"{folder}/first/index.html", files(self.out / "sample" / name))
+
     def test_only_the_agreed_notice_is_left_out(self) -> None:
         start, *_, end = NOTICE.splitlines(keepends=True)
         for index in (TITLE + NOTICE + BODY, TITLE + BODY):
@@ -160,6 +169,7 @@ class StageTest(unittest.TestCase):
         self.git("tag", "--annotate", "--message", "One", "v1.2.3")
         self.refuse("not a commit", self.project(self.git("rev-parse", "v1.2.3")))
         self.refuse("page does not exist", self.project(slug="first"), self.project(self.commit({"docs/index.md": "[Gone](gone.md)\n"})))
+        self.refuse("index.html: line [0-9]+: <script>", self.project(self.commit({"docs/index.md": f"{TITLE}<script>1</script>\n"})))
         self.refuse("may only have", self.project(self.commit({"docs/index.md": TITLE, "docs/a b.md": "# Name\n"})))
         for name in ("a b.md", "index.md"):
             (self.docs / name).unlink()

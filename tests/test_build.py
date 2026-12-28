@@ -219,6 +219,21 @@ class BuildTest(unittest.TestCase):
                     build.apply_base(f'<img srcset="{value}">', "/preview/"), f'<img srcset="{expected}">'
                 )
 
+    def test_base_parts_a_srcset_after_reading_its_character_references(self) -> None:
+        # The browser reads the references first, so a written comma, space or slash is a real one.
+        # Everything but the added prefix stays as it was written.
+        for value, expected in (
+            ("/a.png&#44; (detail.png 2x, /b.png 3x", "/preview/a.png&#44; (detail.png 2x, /preview/b.png 3x"),
+            ("/a.png&comma; (d.png 2x, /b.png 3x", "/preview/a.png&comma; (d.png 2x, /preview/b.png 3x"),
+            ("/a.png 1x&#x2c;&#32;/b.png 2x", "/preview/a.png 1x&#x2c;&#32;/preview/b.png 2x"),
+            ("&#47;a.png?x=1&y=2&amp;z=3 1x", "/preview&#47;a.png?x=1&y=2&amp;z=3 1x"),
+            ("&#47;&#47;example.com/a.png 1x", "&#47;&#47;example.com/a.png 1x"),
+        ):
+            with self.subTest(value):
+                self.assertEqual(
+                    build.apply_base(f'<img srcset="{value}">', "/preview/"), f'<img srcset="{expected}">'
+                )
+
     def test_base_prefixes_images_in_either_quote_and_with_spaced_equals(self) -> None:
         for written, expected in (
             ("srcset='/a.png 1x, /b.png 2x'", "srcset='/preview/a.png 1x, /preview/b.png 2x'"),
@@ -443,7 +458,7 @@ class CheckSiteTest(unittest.TestCase):
 
     def test_bad_image_descriptors_are_found(self) -> None:
         # The last two are digits to Python, but not to a browser.
-        for descriptor in ("2", "200px", "0w", "1.5w", "-1x", "1.x", "1x 2x", "1x /assets/dark-2x.png 2x", "1\u0662x", "6\u0664w"):
+        for descriptor in ("2", "200px", "0w", "1.5w", "-1x", "1.x", "1x 2x", "1x /assets/dark-2x.png 2x", "1\u0662x", "6\u0664w", "1x\u00a0", "\u20031x"):
             with self.subTest(descriptor):
                 self.site.write_picture(f'<img srcset="/assets/dark.png {descriptor}" alt="">')
                 self.assertTrue(any(f"descriptor {descriptor!r}" in problem for problem in self.problems()))

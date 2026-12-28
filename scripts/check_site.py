@@ -1,14 +1,17 @@
 """Check a built site: each page's HTML structure, and that every link inside the site leads somewhere.
 
-    python scripts/check_site.py _site [--base /name/]
+    python scripts/check_site.py _site [--base /name/] [--staging _staging]
 
 Structure: tags open and close in order, ids are unique, there is a language, one title in the head
 and one <h1>, every image has an alt text and valid srcset descriptors, and nothing is styled or
-scripted inline (the content policy forbids it). promote_docs.py names the docs pages whose scripts it
-has compared with the renderer's own, and those pages may have them.
+scripted inline (the content policy forbids it).
 Links: a link, a poster or a srcset image that starts at the root must name a file or folder of the
 site, and an anchor must name an id on the page it points to. The Markdown links of each llms.txt are
 held to the same. Links to other hosts are not followed.
+Docs: the renderer writes scripts into the pages under docs/<project>/. With --staging, the folder
+stage_docs.py wrote, each project's docs are compared with their trusted build there, scripts included.
+Anything else under docs/, a folder without a trusted build or a loose file, is refused. Every other rule holds for docs too, and no other
+page may have an inline script.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import check_docs
 from build import CANDIDATE
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
@@ -76,14 +80,13 @@ def srcset_problems(descriptors: list[str]) -> list[str]:
 class Page(HTMLParser):
     """Collects what the checks need from one page."""
 
-    def __init__(self) -> None:
+    def __init__(self, compared: bool = False) -> None:
         super().__init__(convert_charrefs=True)
+        self.compared = compared  # its scripts are compared with those of a trusted page
         self.problems: list[str] = []
         self.open: list[str] = []
         self.ids: set[str] = set()
         self.links: list[str] = []
-        self.scripts: list[tuple[dict[str, str | None], str]] = []  # inline: attributes and text
-        self.script = False
         self.counts = {"<h1> elements": 0, "<title> elements in <head>": 0}
         self.lang = False
 
@@ -95,15 +98,12 @@ class Page(HTMLParser):
             self.lang = True
         if tag == "img" and "alt" not in values:
             self.problems.append(f"line {line}: <img> without alt")
-        self.problems += [f"line {line}: {problem}" for problem in inline_code(tag, values)]
+        self.problems += [f"line {line}: {problem}" for problem in inline_code(tag, values) if not (self.compared and problem == "inline script")]
         if "id" in values:
             if values["id"] in self.ids:
                 self.problems.append(f"line {line}: id {values['id']!r} is used twice")
             self.ids.add(values["id"] or "")
         self.links += [values[name] or "" for name in ("href", "src", "poster") if values.get(name)]
-        if tag == "script" and "src" not in values:
-            self.script = True
-            self.scripts.append((values, ""))
         self.read_srcset(values.get("srcset") or "")
         if tag not in VOID and tag not in SVG_SHAPES:
             self.open.append(tag)
@@ -121,20 +121,14 @@ class Page(HTMLParser):
         candidates = CANDIDATE.findall(srcset)
         self.links += [address for address, _ in candidates]
         line = self.getpos()[0]
-        self.problems += [f"line {line}: {problem}" for problem in srcset_problems([rest.strip() for _, rest in candidates])]
+        self.problems += [f"line {line}: {problem}" for problem in srcset_problems([rest.strip(" \t\n\f\r") for _, rest in candidates])]
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
         if tag not in VOID and tag not in SVG_SHAPES:
             self.open.pop()
 
-    def handle_data(self, data: str) -> None:
-        if self.script:
-            attributes, text = self.scripts[-1]
-            self.scripts[-1] = (attributes, text + data)
-
     def handle_endtag(self, tag: str) -> None:
-        self.script = False
         if tag in VOID or tag in SVG_SHAPES:
             return
         if not self.open or self.open[-1] != tag:
@@ -157,8 +151,8 @@ class Page(HTMLParser):
                 self.problems.append(f"{count} {what}, expected 1")
 
 
-def parse(path: Path) -> Page:
-    page = Page()
+def parse(path: Path, compared: bool = False) -> Page:
+    page = Page(compared)
     page.feed(path.read_text(encoding="utf-8"))
     page.finish()
     return page
@@ -197,13 +191,24 @@ def link_problems(site: Path, base: str, pages: dict[Path, Page], source: Path, 
     return problems
 
 
-def check(site: Path, base: str, verified: frozenset[Path] = frozenset()) -> list[str]:
-    pages = {path: parse(path) for path in sorted(site.rglob("*.html"))}
-    problems = []
+def docs_problems(site: Path, docs: dict[Path, Path]) -> list[str]:
+    """What each project's docs add to their trusted build. Anything else under docs/ is not looked at by
+    anything that knows what docs may hold."""
+    unmatched = sorted(path for path in site.glob("docs/*") if path not in docs)
+    problems = [f"docs/{path.name}: {'no trusted build' if path.is_dir() else 'not in the docs of a project'}" for path in unmatched]
+    return problems + [f"docs/{folder.name}/{problem}" for folder, trusted in docs.items() for problem in check_docs.check(folder, trusted)]
+
+
+def check(site: Path, base: str, staging: Path | None = None) -> list[str]:
+    # The search for pages does not follow a linked folder, so what it holds would go unchecked.
+    if links := [path for path in (site / "docs", *sorted(site.glob("docs/*"))) if path.is_symlink()]:
+        return [f"{path.relative_to(site).as_posix()}: a symbolic link" for path in links]
+    docs = {site / "docs" / folder.parent.name: folder for folder in sorted(staging.glob("*/trusted"))} if staging else {}
+    pages = {path: parse(path, any(path.is_relative_to(folder) for folder in docs)) for path in sorted(site.rglob("*.html")) if path.is_file()}
+    problems = docs_problems(site, docs)
     for path, page in pages.items():
         name = path.relative_to(site).as_posix()
-        found = [problem for problem in page.problems if path not in verified or not problem.endswith(": inline script")]
-        problems += [f"{name}: {problem}" for problem in found]
+        problems += [f"{name}: {problem}" for problem in page.problems]
         problems += link_problems(site, base, pages, path, page.links)
     for path in sorted(site.rglob("llms.txt")):
         links = MARKDOWN_LINK.findall(path.read_text(encoding="utf-8"))
@@ -217,8 +222,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check the HTML and the links of a built site.")
     parser.add_argument("site", type=Path)
     parser.add_argument("--base", default="/")
+    parser.add_argument("--staging", type=Path, help="folder with the trusted build of each project's docs")
     args = parser.parse_args(argv)
-    problems = check(args.site, args.base)
+    problems = check(args.site, args.base, args.staging)
     for problem in problems:
         print(f"check_site: {problem}", file=sys.stderr)
     return 1 if problems else 0

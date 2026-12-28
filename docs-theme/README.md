@@ -61,7 +61,39 @@ The renderer that runs must be the version `uv.lock` pins.
   quote right under the title, between `<!-- development-notice:start -->` and
   `<!-- development-notice:end -->`, each on a line of its own. It refuses the comments anywhere else.
 
+- It refuses docs that fail the check below.
+
 To look at the staged docs, copy a `site` folder to `docs/<project>/` of a site built with the same `--base`.
+`python scripts/check_site.py _site --staging _staging` then checks that site, its docs included.
+
+## What docs may hold
+
+`scripts/check_docs.py` compares the rendered docs with their trusted build, the `trusted` folder, before
+they reach a site or the staging folder. Docs that fail are left out whole, and the message names the
+project, the file and the line.
+
+- **Files.** A page must be one the trusted build has. Any other file must be the trusted build's byte for
+  byte, a search index with the trusted one's settings and entries of the renderer's shape, or a raster
+  image, by its name and its first bytes. An `.avif` file names an AVIF brand in its file type box.
+- **Elements.** Text, lists, tables, images, code, tabs and folded blocks pass, written as Markdown or as
+  HTML. Every other element, such as a script, a frame, a form, a drawing or a `meta`, must be the one the
+  trusted page has at that place, a script with the same text.
+- **Attributes.** No event handler, no `style`, none named twice, and no address other than a relative one
+  or one that starts with `http:`, `https:` or `mailto:`.
+- **Opening.** A page starts as its trusted page does, up to and with the content policy, so that nothing
+  moves the policy out of the head.
+- **HTML in Markdown** is not switched off, so it is read strictly: attribute values are quoted and write
+  `<` as `&lt;`, and a comment ends in `-->`. Browsers repair anything else in ways a check could miss.
+
+Each page then gets a content policy as the first element of its head:
+
+```
+default-src 'self'; script-src 'self' <hashes>; style-src 'self' <hash>; img-src 'self' data:;
+base-uri 'self'; form-action 'none'; object-src 'none'
+```
+
+The script hashes are those of the trusted page, never of the page itself. The style hash is `STYLE` in
+`check_docs.py`: the one rule the renderer's search box inserts. An image on another host does not load.
 
 ## Promote the docs into the site
 
@@ -70,39 +102,29 @@ uv run python scripts/build.py
 uv run python scripts/promote_docs.py
 ```
 
-For every pinned project together, `promote_docs.py` checks the pin, stages the docs, puts them into a copy
-of the built site, checks the inline scripts of its pages, rewrites that copy's `llms.txt` files for
-`docs_tag` and runs `check_site.py` on it. Only then does the copy take the site's place;
+For every pinned project together, `promote_docs.py` checks the pin, stages the docs, which holds them to
+the check above, puts them into a copy of the built site, rewrites that copy's `llms.txt` files for
+`docs_tag` and runs `check_site.py` on it, which compares the docs with their trusted build once more. Only
+then does the copy take the site's place;
 after a failure the site is as it was. The deploy runs it, and
 [the README](../README.md#when-a-release-or-its-repository-goes-away) says what to do when it fails there.
 
 A pin is accepted when its release is published, immutable and not a pre-release, its tag leads to
 `docs_commit`, no branch is named like the tag or `<tag>/docs`, and the commit holds `docs/index.md`. A
 `docs_fallback` of a pinned project must pass its check too. A new release, a draft or a dry run changes
-nothing: only an edited pin does.
+nothing: only an edited pin does. No project is pinned yet, so no docs are published.
 
-## The renderer's inline scripts
-
-The renderer writes inline scripts into each page, which the rest of the site does not allow. Promotion
-accepts them on a docs page only when they are, attribute for attribute and byte for byte, the ones in the
-same page of `trusted`, rendered with none of the project's text. A script a project writes in its Markdown
-is therefore refused. In the published page, the content policy names each accepted script by its SHA-256
-hash in place of `'unsafe-inline'`, so a browser runs no other. No project is pinned yet, so no docs are
-published.
+Without `--staging`, `scripts/check_site.py` refuses a site that holds docs, and with it, it refuses anything
+under `docs/` but the folders of projects that have a trusted build there.
 
 ## The overridden template
 
-`main.html` extends the renderer's `base.html` and fills three of its blocks. No template is copied.
+`main.html` extends the renderer's `base.html` and fills two of its blocks. No template is copied.
 
-- `site_meta`: a content policy, then what the renderer puts there.
 - `extrahead`: the `noindex` tag, `tokens.css`, `docs.css` and `menu.css`.
 - `header`: a bar with the links to the site, the project and the release the docs were taken from,
   then the renderer's own header, through `super()`, and, for a browser without scripts, a menu of
   the pages: a `details` element built from `nav`.
-
-The policy lets a page load from its own host only, so an image or a script that a project's Markdown
-names on another host does not load. It allows the scripts and styles the renderer writes into the page,
-and so also those a project writes there, until promotion narrows the scripts to the renderer's own.
 
 It uses `nav`, `config.site_name` and the values under `[project.extra]` in `zensical.toml`.
 
@@ -112,9 +134,10 @@ It uses `nav`, `config.site_name` and the values under `[project.extra]` in `zen
 them, with their hashes. To move, set the version in the `docs` dependency group and run `uv lock`.
 Then:
 
-1. Run `sh scripts/check.sh`. The tests fail when a block, a class or a variable the theme uses is gone.
+1. Run `sh scripts/check.sh`. The tests fail when a block, a class or a variable the theme uses is gone,
+   and when the search box inserts another style rule than `STYLE` names.
 2. Build the sample docs and open them at 1440×900 and 390×844, in both themes, with scripts on and
-   off. Use the search, the copy button and, on the narrow screen, the menu, and go through the page
+   off, and read the console: the content policy may refuse only the image on another host. Use the search, the copy button and, on the narrow screen, the menu, and go through the page
    with the Tab key.
 
 ## Limits of the renderer
@@ -130,5 +153,5 @@ Then:
 - Pages are listed in the order of their file names.
 - Mermaid diagrams are off, because the renderer loads their script from another host. For the same
   reason `font` is `false`, and `repo_url` is not set: with it, pages ask GitHub's API for figures.
-- HTML in a project's Markdown reaches the page unchanged. Promotion refuses inline scripts, styles and
-  event handlers there.
+- The renderer writes HTML in a project's Markdown, and the title of a page, into the page unchanged. The
+  check above reads them there.

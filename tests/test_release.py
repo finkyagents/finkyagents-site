@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import build  # noqa: E402
+import build_docs  # noqa: E402
+import check_docs  # noqa: E402
 import check_release  # noqa: E402
 import check_site  # noqa: E402
 import promote_docs  # noqa: E402
@@ -112,7 +114,7 @@ class ReleaseTest(unittest.TestCase):
             self.assertRegex(problems[0], f"(?s)^sample: .*{message}")
 
     def promote(self, *projects: dict) -> list[str]:
-        with mock.patch.object(stage_docs, "render", render):
+        with mock.patch.object(build_docs, "render", render):
             return promote_docs.promote([*projects], self.site, "/", "https://example.org", source=self.source)
 
     def refuse_promotion(self, message: str, *projects: dict) -> None:
@@ -223,20 +225,20 @@ class RenderedPromotionTest(ReleaseTest):
         docs = self.site / "docs" / "finkydeck"
         for name in ("index.html", "guide/task/index.html", "404.html"):
             page = (docs / name).read_text(encoding="utf-8")
-            scripts = re.findall(r"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", page, re.DOTALL)
+            scripts = re.findall(r"<script(?![^>]*\s(?:src|type)=)[^>]*>(.*?)</script>", page, re.DOTALL)
             self.assertTrue(scripts, name)
             hashes = {f"'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'" for script in scripts}
             found = re.search(r"script-src ([^;]*);", page)
             self.assertEqual(set(found[1].split()) if found else set(), {"'self'", *hashes}, name)
         problems = check_site.check(self.site, "/")
         self.assertTrue(problems, "the site's own check still refuses an inline script")
-        self.assertEqual([p for p in problems if not re.fullmatch(r"docs/finkydeck/.*: inline script", p)], [])
+        self.assertEqual([p for p in problems if not re.fullmatch(r"docs/finkydeck(/.*: inline script|: no trusted build)", p)], [])
 
     def test_a_script_of_the_project_s_own_is_refused(self) -> None:
         self.publish_docs(self.release("# Guides\n"))
         before = contents(self.work / "built")
         for script in ("<script>run()</script>", '<script id="__config" type="application/json">{}</script>'):
-            with self.assertRaisesRegex(build.BuildError, "docs/finkydeck/index.html: .*not the renderer's"):
+            with self.assertRaisesRegex(build.BuildError, "^finkydeck: .*\n  index.html: line \\d+: <script> is not the renderer's"):
                 self.publish_docs(self.release(f"# Guides\n\n{script}\n"))
             self.assertEqual(contents(self.work / "built"), before)
 
@@ -250,7 +252,8 @@ class PromotionTest(ReleaseTest):
         self.promote(self.pin())
         built = contents(self.work / "built")
         self.assertEqual(set(built), {"_site/index.html", "_site/llms.txt", "_site/docs/sample/index.html", "_site/docs/sample/llms.txt"})
-        self.assertEqual(built["_site/docs/sample/index.html"], PAGE.format("Guides of 0.3.0").encode())
+        page = PAGE.format("Guides of 0.3.0")
+        self.assertEqual(built["_site/docs/sample/index.html"], check_docs.with_policy(page, check_docs.policy(page)).encode())
 
     def test_the_indexes_follow_the_release_of_the_docs(self) -> None:
         guides = [{"title": "Start", "path": "docs/index.md"}, {"title": "Security", "path": "SECURITY.md"}]
