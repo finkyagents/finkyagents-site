@@ -4,8 +4,8 @@
                                  [--base /name/ --site-url URL] [--noindex]
 
 The folder holds Markdown and raster images, with an index.md. The pages go to docs/<project>/ of the
-site; --base, --site-url and --noindex must be the ones the site itself was built with. The pages carry
-the renderer's inline scripts, which check_site.py refuses: the published site does not include them.
+site; --base, --site-url and --noindex must be the ones the site itself was built with. Docs that add
+anything that runs to what the renderer writes are refused, and the site stays as it was.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+import check_docs
 from build import RELEASE_TAG, ROOT, BuildError, fill, load_projects
 
 THEME = ROOT / "docs-theme"
@@ -70,15 +71,37 @@ def pinned_renderer() -> list[str]:
     return [f"{name}=={pins[name]}" for name in names]
 
 
-def build_docs(project: dict, tag: str, docs: Path, site: Path, base: str, site_url: str, noindex: bool = False) -> Path:
-    """Render the docs into the site and return their folder there."""
+def build_docs(
+    project: dict, tag: str, docs: Path, site: Path, base: str, site_url: str, noindex: bool = False, staging: Path | None = None
+) -> Path:
+    """Render the docs into the site and return their folder there. A staging folder keeps their trusted build."""
     config = configuration(project, tag, base, site_url, noindex)
     # The copy would follow a link and publish a file of the machine that builds.
     if links := [str(path) for path in (docs, *docs.rglob("*")) if path.is_symlink()]:
         raise BuildError(f"symbolic link in the docs: {', '.join(links)}")
     if not (docs / "index.md").is_file():
         raise BuildError(f"{docs}: no index.md, the page the docs start on")
-    return render(project["name"], config, docs, site / "docs" / project["slug"])
+    with tempfile.TemporaryDirectory() as folder:
+        trusted = (staging or Path(folder)) / project["slug"] / "trusted"
+        return render_checked(project["name"], config, docs, site / "docs" / project["slug"], trusted)
+
+
+def render_checked(name: str, config: str, docs: Path, target: Path, trusted: Path) -> Path:
+    """Render the docs and their trusted build, the same pages with none of the project's text or files.
+    The docs reach the target only if they add nothing to it that can run, with a content policy in each page."""
+    with tempfile.TemporaryDirectory() as folder:
+        stubs, rendered = Path(folder) / "stubs", Path(folder) / "site"
+        for page in docs.rglob("*.md"):
+            stub = stubs / page.relative_to(docs)
+            stub.parent.mkdir(parents=True, exist_ok=True)
+            stub.write_text("# Page\n", encoding="utf-8")
+        render(name, config, stubs, trusted)
+        render(name, config, docs, rendered)
+        check_docs.write_policies(rendered, trusted)
+        if problems := check_docs.check(rendered, trusted):
+            raise BuildError("\n  ".join([f"the docs of {name} hold what the renderer does not write:", *problems]))
+        shutil.rmtree(target, ignore_errors=True)
+        return shutil.copytree(rendered, target)
 
 
 def render(name: str, config: str, docs: Path, target: Path) -> Path:

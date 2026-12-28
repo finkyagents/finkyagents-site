@@ -28,6 +28,7 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `scripts/llms.py` | Writes `/llms.txt`, an index of the site and the released guides for agents. The build calls it. |
 | `docs-theme/` | The theme and the renderer's configuration for project docs. |
 | `scripts/build_docs.py` | Renders one project's docs into a built site. The deploy does not use it yet. |
+| `scripts/check_docs.py` | Compares rendered docs with what the renderer writes on its own, and writes their content policy. The two scripts beside it call it. |
 | `scripts/stage_docs.py` | Renders the docs of each pinned project from its release's commit into `_staging/`, outside the site. No deploy uses it. |
 | `scripts/check.sh` | The gate: lint, type check, tests, and a check of the built pages and their links. |
 

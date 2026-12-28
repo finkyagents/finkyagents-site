@@ -8,7 +8,7 @@ nothing is checked out, and no file of the project is run or read as configurati
     <out>/<project>/site     its docs, as they would be served at docs/<project>/ of the site
     <out>/<project>/trusted  the same pages with none of its text and files: what the renderer writes itself
 
-A failure leaves no staging folder. No deploy uses this script, and no copy of the source is kept.
+Docs that add anything that runs to their trusted pages are refused. A failure leaves no staging folder. No deploy uses this script, and no copy of the source is kept.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from build import ROOT, BuildError, load_projects
-from build_docs import configuration, render
+from build_docs import configuration, render_checked
 
 KEPT = {".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"}
 # Images a project keeps beside its docs that belong to no page: the card GitHub shows for the repository.
@@ -119,9 +119,7 @@ def stage_project(project: dict, out: Path, base: str, site_url: str, noindex: b
         work = Path(folder)
         (work / "git").mkdir()
         files, left_out = read_docs(project, work / "git", source)
-        stubs = {name: b"# Page\n" for name in files if name.endswith(".md")}
-        render(project["name"], config, write(without_notice(files), work / "docs"), out / "site")
-        render(project["name"], config, write(stubs, work / "stubs"), out / "trusted")
+        render_checked(project["name"], config, write(without_notice(files), work / "docs"), out / "site", out / "trusted")
     return left_out
 
 

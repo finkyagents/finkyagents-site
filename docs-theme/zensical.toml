@@ -18,7 +18,7 @@ features = [
 [project.markdown_extensions]
 admonition = {}
 attr_list = {}
-tables = {}
+tables.use_align_attribute = true  # the content policy lets no style attribute work
 toc.permalink = true
 pymdownx.details = {}
 pymdownx.highlight.pygments_lang_class = true
