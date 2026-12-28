@@ -78,12 +78,17 @@ def shown_docs(project: dict, folder: Path, source: Source) -> tuple[str, str]:
 def sections(text: str) -> dict[str, str]:
     """A Markdown file's headings in their order, each under the fragment that GitHub gives it."""
     found, seen = {}, Counter()
-    # A line in a code block is no heading.
-    for title in re.findall(r"(?m)^#+ +(.+?)\s*$", re.sub(r"(?ms)^ {0,3}(```|~~~).*?^ {0,3}\1", "", text)):
+    # A line in a code block is no heading. The block ends at a fence of its own character and at least its
+    # length, or with the file.
+    fenced = r"(?ms)^ {0,3}(?=(?:```[^`\n]*$|~~~))((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\Z)"
+    for title in re.findall(r"(?m)^#+ +(.+?)\s*$", re.sub(fenced, "", text)):
         title = title.replace("`", "")
-        fragment = re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
-        found[f"{fragment}-{seen[fragment]}" if seen[fragment] else fragment] = title
-        seen[fragment] += 1
+        fragment = numbered = re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+        # A fragment belongs to one heading, also when it reads like another heading's numbered one.
+        while numbered in found:
+            seen[fragment] += 1
+            numbered = f"{fragment}-{seen[fragment]}"
+        found[numbered] = title
     return found
 
 
@@ -114,6 +119,9 @@ def marketplace_differences(project: dict, tag: str, src: Path, source: Source) 
         found.append(f"the Marketplace serves {served!r}, not {tag}")
     engines, stated = manifest.get("engines"), re.search(r"VS Code (\d+\.\d+(\.\d+)?) or later", text)
     needed = engines.get("vscode") if isinstance(engines, dict) else None
+    # VS Code ignores space around a range, and reads "x" for the patch number after ^ or >= as 0.
+    if isinstance(needed, str):
+        needed = re.sub(r"^([\^>].*)\.x$", r"\1.0", needed.strip())
     # "Or later" is a lowest version and nothing else: any other range leaves some of those versions out.
     if stated and needed not in [f"{sign}{stated[1]}{'' if stated[2] else '.0'}" for sign in ("^", ">=")]:
         found.append(f"the extension needs VS Code {needed!r}, and the page says {stated[1]} or later")
@@ -180,12 +188,19 @@ def edited(text: str, slug: str, keys: dict[str, str]) -> str:
     entries = re.split(r"(?m)^(?=\[\[project\]\])", text)
     at = next(i for i, entry in enumerate(entries) if tomllib.loads(entry).get("project", [{}])[0].get("slug") == slug)
     for key, value in keys.items():
-        # The key bare or quoted, and the value in any of TOML's quotes, which stay as they are.
-        assignment = rf"""(?m)^([ \t]*(["']?){key}\2[ \t]*=[ \t]*)(\"\"\"|'''|"|')[^\n]*?\3"""
-        entries[at], count = re.subn(assignment, rf"\g<1>\g<3>{value}\g<3>", entries[at])
-        if count != 1:
-            raise BuildError(f"projects.toml does not hold one line that assigns a string to {key}")
-    return "".join(entries)
+        # The key bare or quoted, and the value in any of TOML's quotes, which stay as they are, as does the
+        # line break that may follow three of them.
+        assignment = rf"""(?m)^([ \t]*(["']?){key}\2[ \t]*=[ \t]*)((\"\"\"|'''|"|')\n?)(?s:.*?)\4"""
+        entries[at] = re.sub(assignment, rf"\g<1>\g<3>{value}\g<4>", entries[at], count=1)
+    wanted = tomllib.loads(text)
+    next(project for project in wanted["project"] if project.get("slug") == slug).update(keys)
+    result = "".join(entries)
+    try:
+        if tomllib.loads(result) == wanted:
+            return result
+    except tomllib.TOMLDecodeError:
+        pass
+    raise BuildError(f"projects.toml cannot be edited so that only {', '.join(keys)} change")
 
 
 def propose(project: dict, tag: str, keys: dict[str, str], body: str, text: str) -> str:
