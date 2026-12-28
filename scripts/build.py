@@ -20,6 +20,7 @@ import sys
 import tomllib
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import quote
 
 import llms
 
@@ -295,9 +296,16 @@ def render_page(
     return page
 
 
-def sitemap(urls: list[str]) -> str:
-    entries = "".join(f"  <url><loc>{html.escape(url)}</loc></url>\n" for url in sorted(urls))
-    return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}</urlset>\n'
+def write_sitemap(site: Path, base: str, site_url: str) -> list[str]:
+    """Write sitemap.xml for the pages a built site holds and lets search engines index, and return their
+    addresses. Whoever puts docs into the site calls it again, so docs are listed only once they are there."""
+    pages = [path for path in site.rglob("*.html") if path.is_file() and NOINDEX not in path.read_text(encoding="utf-8")]
+    root = f"{site_url.rstrip('/')}{base}"
+    listed = sorted(root + quote(url_path(path.relative_to(site)).removeprefix("/")) for path in pages)
+    entries = "".join(f"  <url><loc>{html.escape(address)}</loc></url>\n" for address in listed)
+    text = f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}</urlset>\n'
+    (site / "sitemap.xml").write_text(text, encoding="utf-8")
+    return listed
 
 
 def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, noindex: bool = False) -> list[str]:
@@ -315,23 +323,22 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
         shutil.rmtree(out)
     shutil.copytree(src / "assets", out / "assets")
 
-    listed = []
     for source in sorted((src / "pages").rglob("*.html")):
         relative = source.relative_to(src / "pages")
         path = url_path(relative)
-        address = f"{site_url}{base}{path.removeprefix('/')}"
+        # A canonical link and a share image are read outside the site, so they need whole addresses.
+        root = f"{site_url}{base}"
+        addresses = {"site_root": root, "canonical": root + quote(path.removeprefix("/"))}
         try:
-            text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), "canonical": address}
+            text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), **addresses}
             page = render_page(text, path, partials, cards, filled, base, noindex)
         except BuildError as error:
             raise BuildError(f"{relative}: {error}") from error
         target = out / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(page, encoding="utf-8")
-        if NOINDEX not in page:
-            listed.append(address)
 
-    (out / "sitemap.xml").write_text(sitemap(listed), encoding="utf-8")
+    listed = write_sitemap(out, base, site_url)
     robots = f"User-agent: *\nAllow: /\n\nSitemap: {site_url}{base}sitemap.xml\n"
     (out / "robots.txt").write_text(robots, encoding="utf-8")
     llms.write(out, projects, base)

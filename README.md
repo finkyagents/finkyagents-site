@@ -75,9 +75,42 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
 
 Once the text of the project's page is approved and `page = true`, the card links to that page;
 `/llms.txt` still lists the guides. Until then the page is a draft that no other page links to. A page
-asks not to be indexed for as long as it holds the `noindex` line; taking that out is an approval of its own.
+asks not to be indexed for as long as it holds the `noindex` line; taking that out is an approval of its own,
+as [Search engines and shared links](#search-engines-and-shared-links) describes.
 
 A project's `logo` is one image for the card and the page. It is added only once a release holds it.
+
+## Search engines and shared links
+
+**Search engines are asked not to index any page.** The owner has not approved indexing yet, so the deploy
+builds with `--noindex`: every page holds the `noindex` line and `sitemap.xml` is empty. `robots.txt` still
+lets crawlers in, because one that cannot read a page cannot see that line.
+
+There are two approvals, and each is the owner's:
+
+| Approved | Change |
+|---|---|
+| Indexing the site | Take `--noindex` out of both `build.py` and `promote_docs.py` in `deploy.yml` and `ci.yml`, and out of the test in `tests/test_release.py` that names the deploy's steps. The home page is then indexed, and so are the docs of every pinned project. |
+| Indexing the FinkyDeck page | Take the `noindex` line out of `src/pages/finkydeck/index.html`, and bring the tests that expect it in line. It has no effect while the deploy uses `--noindex`. |
+
+The 404 pages, the style guide and drafts stay out in every build. The sitemap is written from the pages
+that are in the built site without a `noindex` line, so docs are listed only once they are promoted.
+
+After a deploy that changes this, look at the live site signed out:
+
+```sh
+curl -sS https://finkyagents.ai/sitemap.xml | grep -o 'https://finkyagents[^<]*' | while read -r url; do
+  curl -sS -o /dev/null -w '%{http_code} %{url}\n' "$url"
+  curl -sS "$url" | grep -E 'noindex|rel="canonical"|name="description"|property="og:'
+done
+```
+
+Every address must answer `200`, name itself as canonical and hold no `noindex`. An address in `og:image`
+must answer `200` too.
+
+A shared link shows a page's `og:` tags, whether or not the page is indexed. The description repeats the
+sentence under the page's heading, so change both together. The image is a PNG of 1200×630 in
+`src/assets/img/`, because the services that show links do not draw SVG.
 
 ## When a release or its repository goes away
 

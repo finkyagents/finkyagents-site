@@ -10,7 +10,8 @@ Give it the --base, --site-url and --noindex the site was built with. The steps,
        project's text, and refuses docs that add anything that runs to it; each page gets a content policy
        that names the scripts of its trusted page
     3. the docs are put into a copy of the site; llms.py rewrites the indexes for the release of the docs,
-       and check_site.py checks that copy as a whole, its docs against their trusted build
+       the sitemap is written again with the docs that may be indexed, and check_site.py checks that copy
+       as a whole, its docs against their trusted build
     4. the copy takes the site's place
 
 A failure at any step leaves the site as it was. With no pin the site is left alone and nothing is asked
@@ -27,7 +28,7 @@ from pathlib import Path
 
 import check_site
 import llms
-from build import ROOT, BuildError, load_projects
+from build import ROOT, BuildError, load_projects, write_sitemap
 from check_release import GITHUB, Source, check
 from stage_docs import stage
 
@@ -70,6 +71,7 @@ def promote(projects: list[dict], site: Path, base: str, site_url: str, noindex:
         stage(pinned, Path(staging), base, site_url, noindex, source.git)
         new = candidate(site, Path(staging), slugs, work / "site")
         llms.write(new, projects, base, {project["slug"]: project["docs_tag"] for project in pinned})
+        write_sitemap(new, base, site_url)
         for slug in slugs:
             # The index is the site's own too, so the comparison of the docs expects this very file.
             shutil.copyfile(new / "docs" / slug / "llms.txt", Path(staging) / slug / "trusted" / "llms.txt")
