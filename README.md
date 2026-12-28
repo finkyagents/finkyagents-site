@@ -51,14 +51,16 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
    `https://github.com/finkyagents/finkydeck-vscode/releases/latest` redirects to the same tag.
 2. Set `release_tag` to it in `projects.toml`. The build refuses anything but a plain version tag
    such as `v1.2.3`, so a branch name or a pre-release tag cannot be linked.
-3. Set `docs_fallback` to the release's docs folder, `https://github.com/<repository>/tree/<release_tag>/docs`.
-   The build refuses any other address. If the release has no such folder, remove the key; the page then
-   has no docs link.
+3. Set `docs_fallback` to the release's docs folder, `https://github.com/<repository>/tree/<release_tag>/docs`,
+   only if the release passes the fallback's checks: published, immutable, not a pre-release, with a docs folder,
+   and no branch named like its tag, or like the tag followed by `/docs`. The build refuses any other address.
+   Otherwise remove the key; the page then has no docs link, unless the project has a docs pin, whose hosted
+   docs it links to.
 4. If the project has a docs pin, decide whether the hosted docs move to this release. They move only to a
    release that is approved for them and passes the pin's checks: published, immutable, not a pre-release,
    and with `docs/index.md`. Otherwise leave `docs_tag` and `docs_commit` as they are: the hosted docs stay
-   at their release, and `release_tag` and `docs_fallback` still move. To move the pin, set `docs_tag` to
-   the tag and `docs_commit` to the commit it leads to, which this prints:
+   at their release, `release_tag` still moves, and `docs_fallback` is set as step 3 says. To move the pin,
+   set `docs_tag` to the tag and `docs_commit` to the commit it leads to, which this prints:
 
    ```sh
    git ls-remote https://github.com/finkyagents/finkydeck-vscode.git 'refs/tags/v1.2.3' 'refs/tags/v1.2.3^{}'
