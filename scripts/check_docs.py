@@ -135,8 +135,10 @@ def is_raster(suffix: str, content: bytes) -> bool:
     if suffix == ".avif":
         # The first box holds the size of the box, its name, the main brand, a version and the other brands.
         size = int.from_bytes(content[:4], "big")
-        brands = [content[8:12], *(content[start : start + 4] for start in range(16, size, 4))]
-        return content[4:8] == b"ftyp" and 16 <= size <= len(content) and not AVIF.isdisjoint(brands)
+        # The size is the file's own claim, so it bounds nothing until it is held to the file's length.
+        if content[4:8] != b"ftyp" or not 16 <= size <= len(content):
+            return False
+        return not AVIF.isdisjoint([content[8:12], *(content[start : start + 4] for start in range(16, size, 4))])
     return suffix in RASTER and bool(re.match(RASTER[suffix], content, re.DOTALL))
 
 
