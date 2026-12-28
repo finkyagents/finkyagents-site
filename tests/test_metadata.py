@@ -1,5 +1,8 @@
+import os
+import re
 import shutil
 import struct
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -106,3 +109,53 @@ class IndexingTest(unittest.TestCase):
         self.assertEqual(self.kept_out(), {*NEVER_INDEXED})
         self.assertEqual(build_site(self.src, self.out, noindex=True), [])
         self.assertEqual(self.kept_out(), {*NEVER_INDEXED, *PUBLIC})
+
+
+# Answers as curl would: the sitemap from a file, with the exit status of the request, and a page otherwise.
+CURL = """#!/bin/sh
+for url; do :; done
+case $url in
+*/sitemap.xml) cat "$SITEMAP"; exit "$STATUS" ;;
+*) echo '<link rel="canonical" href="page">' ;;
+esac
+"""
+
+
+class LiveCheckTest(unittest.TestCase):
+    """The commands the README gives for looking at the deployed sitemap and its pages."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.work = Path(folder.name)
+        (self.work / "curl").write_text(CURL, encoding="utf-8")
+        (self.work / "curl").chmod(0o755)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("## Search engines and shared links")[1]
+        self.commands = re.findall(r"```sh\n(.*?)```", section, re.DOTALL)[0]
+
+    def passes(self, answer: str, status: int = 0, commands: str = "") -> bool:
+        (self.work / "answer").write_text(answer, encoding="utf-8")
+        path = f"{self.work}{os.pathsep}{os.environ['PATH']}"
+        env = {**os.environ, "PATH": path, "SITEMAP": str(self.work / "answer"), "STATUS": str(status)}
+        run = subprocess.run(["sh", "-c", commands or self.commands], env=env, capture_output=True, check=False)
+        return run.returncode == 0
+
+    def listing(self, *addresses: str) -> str:
+        entries = "".join(f"  <url><loc>{address}</loc></url>\n" for address in addresses)
+        return f"<urlset>\n{entries}</urlset>\n"
+
+    def test_a_sitemap_without_the_expected_pages_fails_the_check(self) -> None:
+        home = "https://finkyagents.ai/"
+        self.assertTrue(self.passes(self.listing(home)))
+        self.assertFalse(self.passes(self.listing()))
+        self.assertFalse(self.passes(self.listing(f"{home}docs/finkydeck/")))
+        self.assertFalse(self.passes("<h1>Not found</h1>\n"))
+        self.assertFalse(self.passes(self.listing(home), status=22))
+
+    def test_with_nothing_approved_the_check_expects_an_empty_sitemap(self) -> None:
+        none = self.commands.replace("expected='https://finkyagents.ai/'", "expected=''")
+        self.assertNotEqual(none, self.commands)
+        self.assertTrue(self.passes(self.listing(), commands=none))
+        self.assertFalse(self.passes(self.listing("https://finkyagents.ai/"), commands=none))
+        self.assertFalse(self.passes("<h1>Not found</h1>\n", commands=none))

@@ -246,6 +246,24 @@ class RenderedPromotionTest(ReleaseTest):
             self.assertEqual(contents(self.work / "built"), before)
 
 
+    def test_the_renderer_s_own_sitemap_is_not_published(self) -> None:
+        for noindex in (True, False):
+            with self.subTest(noindex=noindex):
+                project = self.release(f"# Guides\n\nIndexed: {not noindex}\n")
+                promote_docs.promote([project], self.site, "/", "https://example.org", noindex, self.source)
+                found = [path.relative_to(self.site).as_posix() for path in self.site.rglob("sitemap*")]
+                self.assertEqual(found, ["sitemap.xml"])
+                listed = (self.site / "sitemap.xml").read_text(encoding="utf-8")
+                self.assertEqual("docs/finkydeck/" in listed, not noindex)
+
+    def test_a_guide_that_only_mentions_noindex_in_a_comment_is_listed(self) -> None:
+        comment = f"<!-- {build.NOINDEX} -->"
+        self.publish_docs(self.release(f"# Guides\n\n{comment}\n"))
+        self.assertIn(comment, (self.site / "docs" / "finkydeck" / "index.html").read_text(encoding="utf-8"))
+        listed = (self.site / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertIn("<loc>https://example.org/docs/finkydeck/</loc>", listed)
+
+
 class PromotionTest(ReleaseTest):
     def test_verified_docs_join_the_site_and_replace_those_before_them(self) -> None:
         self.assertEqual(self.promote(self.fallback()), [])
