@@ -151,6 +151,30 @@ class StyleGuideComponentsTest(unittest.TestCase):
         self.assertIn("aspect-ratio: 3 / 2;", rule(self.styles, ".example-frame"))
         self.assertNotIn("overflow: hidden;", rule(self.styles, ".example-frame"), "larger text makes the frame grow")
 
+    @unittest.expectedFailure
+    def test_example_frame_is_as_tall_for_a_picture_as_for_its_text(self) -> None:
+        # On a narrow screen the text is taller than the picture's shape, so the frame states a
+        # least height that grows as the frame narrows, whatever it holds.
+        self.assertIn("container-type: inline-size;", rule(self.styles, ".example"))
+        frame = rule(self.styles, ".example-frame")
+        widths = [float(width) for width in re.findall(r"@container \(width < ([\d.]+)rem\)", frame)]
+        heights = [float(height) for height in re.findall(r"min-height: ([\d.]+)rem;", frame)]
+        self.assertTrue(widths)
+        self.assertEqual(widths, sorted(widths, reverse=True))
+        self.assertEqual(len(heights), len(widths) + 1)
+        self.assertEqual(heights, sorted(heights))
+        # Without a width of its own, a least height would widen the frame to keep its shape.
+        self.assertIn("width: 100%;", frame)
+
+    @unittest.expectedFailure
+    def test_wording_around_the_example_waits_for_approval(self) -> None:
+        sections = list(self.page.iter("section"))
+        heading = next(part for part in sections if part.get("aria-labelledby") == "example-title")
+        field = next(part for part in sections if "hero-product" in classes(part))
+        self.assertEqual(unmarked_text(heading), [])
+        # "Name" stands for a product's name, as on the other blue field.
+        self.assertEqual(unmarked_text(field), ["Name"])
+
     def test_wide_table_scrolls_in_its_region_and_the_caption_stays(self) -> None:
         region, table = rule(self.styles, ".table-scroll"), rule(self.styles, ".table")
         for declaration in ("overflow-x: auto;", "container-type: inline-size;"):

@@ -208,8 +208,13 @@ class FinkyDeckPageTest(unittest.TestCase):
         drawing = ElementTree.fromstring((self.out / "assets/img/finkydeck/task-page.svg").read_text(encoding="utf-8"))
         drawn = {text(part) for part in drawing.iter("{http://www.w3.org/2000/svg}text")}
         shown = [text(part) for part in frame.iter() if part.tag in {"p", "span"} and "example-controls" not in classes(part)]
-        self.assertGreater(len(shown), 5)
         self.assertLessEqual(set(shown), drawn)
+        # The task's title and buttons alone would not show a review.
+        lines = list(drawing.iter("{http://www.w3.org/2000/svg}text"))
+        verdict = next(text(line) for line in lines if text(line).startswith("Codex APPROVED"))
+        findings = {text(line) for line in lines if (line.get("class"), line.get("x")) == ("strong", "32")}
+        self.assertIn(verdict, shown)
+        self.assertTrue(findings & set(shown), "the example shows no finding")
 
     def test_the_example_does_not_let_ready_pass_for_tested(self) -> None:
         example = next(part for part in self.main.iter("figure") if "example" in classes(part))
