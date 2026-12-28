@@ -37,6 +37,8 @@ class Source:
     git: str = "https://github.com/"
     api: str = "https://api.github.com/"
     web: str = "https://github.com/"
+    # The host that marketplace.visualstudio.com redirects to for a publisher's files.
+    marketplace: str = "https://{publisher}.gallery.vsassets.io/"
 
 
 GITHUB = Source()

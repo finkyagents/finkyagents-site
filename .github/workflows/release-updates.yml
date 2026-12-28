@@ -1,0 +1,54 @@
+name: release updates
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time, so that two cannot open the same pull request.
+concurrency:
+  group: release-updates
+  cancel-in-progress: false
+
+jobs:
+  # Reads the projects signed out and changes nothing. It fails when something needs a look.
+  check:
+    name: compare with the public releases
+    # The schedule and the job that writes do nothing until the owner sets this repository variable.
+    if: github.event_name == 'workflow_dispatch' || vars.RELEASE_UPDATES == 'on'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      newer: ${{ steps.compare.outputs.newer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: compare
+        shell: bash # stops at a failure before the pipe too
+        run: python3 scripts/track_releases.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+  propose:
+    name: open pull requests
+    needs: check
+    # Also when the check failed: a withdrawn release is a reason to move to the next one.
+    if: >-
+      !cancelled() && needs.check.outputs.newer == 'true'
+      && vars.RELEASE_UPDATES == 'on' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # the branch and its one commit
+      pull-requests: write # the pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only the standard library runs here, beside a token that can write.
+      - shell: bash # stops at a failure before the pipe too
+        run: python3 scripts/track_releases.py --open | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
