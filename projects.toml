@@ -4,6 +4,8 @@
 #   status      "available", "preview" or "in development"
 #   summary     one sentence; a summary that starts with "Placeholder" is drawn as unapproved text
 #   page        true once src/pages/<slug>/index.html exists and its text is approved; the card links to it
+#   featured    true for the one project that the home page opens with; optional. It must have a page and must
+#               not be in development. With no featured project the home page opens with a link to the list
 #   repository  owner/name on GitHub, only when the repository is public
 #   release_tag the tag of the repository's latest published release, such as "v1.2.3"; the card then
 #               links to the repository as it was at that release, not to its default branch. Move it
@@ -32,6 +34,7 @@ docs_tag = "v0.4.0"
 docs_commit = "eb94834b7528fed2729e9d2cb077fce15e0646a3"
 logo = "/assets/img/finkydeck/finkydeck-mark.svg"
 page = true
+featured = true
 guides = [
   { title = "Get started", path = "docs/getting-started.md" },
   { title = "Set up with an agent's help", path = "docs/getting-started/agent-assisted-setup.md" },

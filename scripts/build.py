@@ -81,7 +81,22 @@ def load_projects(path: Path) -> list[dict]:
         if "logo" in project and not (isinstance(project["logo"], str) and LOGO.fullmatch(project["logo"])):
             raise BuildError(f"projects.toml: logo {project['logo']!r} must be an image under /assets/img/")
         check_guides(project)
+    check_featured(projects)
     return projects
+
+
+def check_featured(projects: list[dict]) -> None:
+    """Refuse a list that leaves open which project the home page opens with, or whose choice has no page
+    to lead to or cannot be tried yet. Which one to promote is written down, never worked out here."""
+    for project in projects:
+        if not isinstance(project.get("featured", False), bool):
+            raise BuildError(f"projects.toml: {project['name']}: featured must be true or false")
+    featured = [project for project in projects if project.get("featured")]
+    if len(featured) > 1:
+        raise BuildError(f"projects.toml: {', '.join(project['name'] for project in featured)} are all featured; keep one")
+    for project in featured:
+        if project.get("page") is not True or project["status"] == "in development":
+            raise BuildError(f"projects.toml: {project['name']} cannot be featured without a page or while in development")
 
 
 def check_repository(project: dict) -> None:
@@ -149,17 +164,17 @@ def fill(template: str, values: dict[str, str]) -> str:
     return FIELD.sub(value, template)
 
 
-def card_link(project: dict) -> str:
+def card_link(project: dict, style: str = "card-link") -> str:
     """The one link a card carries: the project's page if it has one, otherwise its public repository,
-    at the release tag when one is given."""
+    at the release tag when one is given. `style` is the link's class."""
     name = html.escape(project["name"])
     if project.get("page"):
-        return f'<a class="card-link" href="/{project["slug"]}/">About {name}</a>'
+        return f'<a class="{style}" href="/{project["slug"]}/">About {name}</a>'
     if project.get("repository"):
         url = f"https://github.com/{project['repository']}"
         if project.get("release_tag"):
             url += f"/tree/{project['release_tag']}"
-        return f'<a class="card-link" href="{url}">{name} on GitHub</a>'
+        return f'<a class="{style}" href="{url}">{name} on GitHub</a>'
     return ""
 
 
@@ -193,23 +208,29 @@ def docs_list(projects: list[dict], partials: dict[str, str], pins: Mapping[str,
     return "\n".join(fill(partials["docs-entry"], entry).strip() for entry in entries)
 
 
+def card_values(project: dict) -> dict[str, str]:
+    """What the card shows, and the opening of the home page for the featured project."""
+    placeholder = project["summary"].startswith("Placeholder")
+    return {
+        **project_values(project),
+        "slug": project["slug"],
+        "summary": html.escape(project["summary"]),
+        "summary_attributes": ' class="placeholder"' if placeholder else "",
+        "link": card_link(project),
+    }
+
+
 def render_cards(template: str, projects: list[dict]) -> str:
-    cards = []
+    return "\n".join(fill(template, card_values(project)).strip() for project in projects)
+
+
+def opening_action(projects: list[dict], partials: dict[str, str]) -> str:
+    """What the home page opens with: the featured project, or the way to the list when there is none."""
     for project in projects:
-        placeholder = project["summary"].startswith("Placeholder")
-        cards.append(
-            fill(
-                template,
-                {
-                    **project_values(project),
-                    "slug": project["slug"],
-                    "summary": html.escape(project["summary"]),
-                    "summary_attributes": ' class="placeholder"' if placeholder else "",
-                    "link": card_link(project),
-                },
-            ).strip()
-        )
-    return "\n".join(cards)
+        if project.get("featured"):
+            shown = {**card_values(project), "link": card_link(project, "button button-primary")}
+            return fill(partials["featured-project"], shown).strip()
+    return partials["browse-projects"].strip()
 
 
 def expand_includes(page: str, partials: dict[str, str]) -> str:
@@ -372,6 +393,7 @@ def write_pages(
     partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
     cards = render_cards(partials.pop("project-card"), projects)
     values = {f"/{project['slug']}/": page_values(project, partials, pins.get(project["slug"])) for project in projects}
+    values["/"] = {"opening_action": opening_action(projects, partials)}
     if pins:
         values[DOCS_INDEX] = {"docs_list": docs_list(projects, partials, pins)}
 

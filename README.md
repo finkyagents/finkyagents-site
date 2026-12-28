@@ -24,7 +24,7 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `src/pages/` | One HTML file per page. `name/index.html` is served at `/name/`. |
 | `src/partials/` | Pieces shared by the pages. `<!-- include: header -->` in a page is replaced by `header.html`. |
 | `src/assets/` | Stylesheets, the script, fonts and images, copied as they are. |
-| `projects.toml` | The projects and their status. The cards on the home page and `/llms.txt` are built from it. |
+| `projects.toml` | The projects and their status. The cards on the home page, the project it opens with and `/llms.txt` are built from it. |
 | `scripts/build.py` | The build. Output goes to `_site/`, which is not committed. |
 | `scripts/llms.py` | Writes `/llms.txt`, an index of the site and the released guides for agents. The build calls it. |
 | `docs-theme/` | The theme and the renderer's configuration for project docs. |
@@ -105,6 +105,11 @@ Once the text of the project's page is approved and `page = true`, the card link
 `/llms.txt` still lists the guides. Until then the page is a draft that no other page links to. A page
 asks not to be indexed for as long as it holds the `noindex` line; taking that out is an approval of its own,
 as [Search engines and shared links](#search-engines-and-shared-links) describes.
+
+The home page opens with the one project that has `featured = true`: its logo, status and summary as on its
+card, and the link to its page. The build refuses the key on a second project, on one without `page = true` and
+on one in development. It never picks a project itself: without the key, the home page opens with a link to the
+list of projects.
 
 A project's `logo` is one image for the card and the page. It is added only once a release holds it.
 

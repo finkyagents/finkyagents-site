@@ -128,7 +128,6 @@ class RoutesTest(test_release.ReleaseTest):
         self.git("tag", "v0.4.0")
         self.publish("v0.4.0")
 
-    @unittest.skip("the home page does not open with the featured project yet")
     def test_without_a_pin_each_project_keeps_its_fallback(self) -> None:
         for base in ("/", "/preview/"):
             with self.subTest(base):
@@ -138,7 +137,6 @@ class RoutesTest(test_release.ReleaseTest):
                 self.assertIn(fallback, self.links("finkydeck/index.html", "main"))
                 self.assertEqual(self.links("other/index.html", "main"), [])
 
-    @unittest.skip("the home page does not open with the featured project yet")
     def test_a_pin_routes_its_own_project_and_no_other(self) -> None:
         for base in ("/", "/preview/"):
             for fallback in (True, False):
@@ -189,7 +187,6 @@ class RoutesTest(test_release.ReleaseTest):
             self.assertNotIn(b"#added-later", files[name], name)
             self.assertIn(b"- [Finkydeck documentation](/docs/finkydeck/)", files[name], name)
 
-    @unittest.skip("the home page does not open with the featured project yet")
     def test_removing_a_pin_removes_every_trace_of_its_route(self) -> None:
         for base in ("/", "/preview/"):
             with self.subTest(base):
