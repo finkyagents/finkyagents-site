@@ -32,6 +32,7 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `scripts/check_docs.py` | Compares rendered docs with what the renderer writes on its own, and writes their content policy. The scripts that render docs and `check_site.py` call it. |
 | `scripts/stage_docs.py` | Renders the docs of each pinned project from its release's commit into `_staging/`, outside the site. |
 | `scripts/check_release.py` | Checks each docs pin and `docs_fallback` against the project's release, signed out. CI runs it. |
+| `scripts/track_releases.py` | Compares the projects with their public releases, and proposes a newer one in a pull request. See [Release updates](#release-updates). |
 | `scripts/promote_docs.py` | Puts the docs of the pinned projects into the built site once all of them are verified. CI and the deploy run it; with no pin it does nothing. |
 | `scripts/check_live.py` | Checks the deployed sitemap, its pages and share images, signed out. Run by hand after a deploy. |
 | `scripts/check.sh` | The gate: lint, type check, tests, and a check of the built pages and their links. |
@@ -41,7 +42,9 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 A project with a `release_tag` in `projects.toml` and no page of its own has a card that links to
 its repository as it was at that release: `https://github.com/<repository>/tree/<release_tag>`.
 The project's own page takes its version, install command and links from the same tag, and its docs link
-from `docs_fallback`. Nothing follows new releases by itself. After a project publishes a release:
+from `docs_fallback`. Nothing on the site follows a new release by itself. [Release updates](#release-updates)
+can open the pull request with the keys of steps 1 to 4; the decision in step 4 and everything from step 5 on
+stay with the reviewer. Without it, after a project publishes a release:
 
 1. Read the tag of its latest release, which is never a draft or a pre-release:
 
@@ -104,6 +107,70 @@ asks not to be indexed for as long as it holds the `noindex` line; taking that o
 as [Search engines and shared links](#search-engines-and-shared-links) describes.
 
 A project's `logo` is one image for the card and the page. It is added only once a release holds it.
+
+## Release updates
+
+`.github/workflows/release-updates.yml` compares every project that has a `release_tag` or a docs pin with its
+public releases, daily and on demand. To see the same report here, which changes nothing:
+
+```sh
+uv run --locked python scripts/track_releases.py
+```
+
+**A newer release** is proposed in a pull request when it is the project's latest release, has a higher plain
+version, and passes the checks of `check_release.py`: published, immutable, not a pre-release, its tag on one commit, and
+the docs there and answering. Pushes to `main`, drafts, pre-releases, dry runs and tags without a release propose
+nothing. The pull request moves the keys that the project already has, and no other: a `docs_fallback` or a
+docs pin that was taken out is put back by hand. It shows the old and new values, a link to the comparison, the
+documentation that changed, and what no longer fits the guides, the page or the Marketplace.
+
+**A run fails when something needs a look**, and its summary says what: a release that was withdrawn, a
+`docs_fallback` that does not answer, a newer release that fails a check, a listed guide or heading that the
+release lacks, or a Marketplace version, VS Code requirement or preview mark that differs from the site. A run
+never changes wording, merges or deploys, so the site stays as it is, also when a run fails.
+
+### Turn it on
+
+The daily run and the job that can write do nothing until the repository variable `RELEASE_UPDATES` is `on`. A run
+by hand on the Actions page reports without it. Before the owner sets it:
+
+1. In Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests" is on. Without it the
+   run says that the pull request was refused.
+2. The owner agrees to the permissions: `contents: write` and `pull-requests: write`, only for the job that opens the
+   pull request, with the run's own token. No secret is stored, and the projects are read signed out.
+3. The owner decides whether a ruleset on `main` requires a pull request, a review by the code owner and the `ci`
+   check. Without one, nothing but agreement stops a merge before the checks have passed.
+
+To turn it off, remove the variable.
+
+### Review a proposed release
+
+1. Start the checks: GitHub holds the workflow runs of a pull request that a workflow opened until someone with
+   write access selects "Approve workflows to run". The `ci` check also builds and checks the docs of the new release.
+2. Read the comparison and the listed documentation. If the hosted docs should stay at their release, take the
+   change of `docs_tag` and `docs_commit` out of the branch.
+3. Follow [Moving a project to a new release](#moving-a-project-to-a-new-release) from step 5, on the same branch.
+4. Merge once the checks pass and the code owner approves. The deploy checks and builds the docs again, and
+   replaces the site only if that passes.
+
+A project has one open pull request at most. While it is open, a later release waits; close it to have the later
+one proposed by the next run. A release is proposed once: after its pull request is closed or reverted, reopen that
+pull request or move the keys by hand.
+
+### When a run is missing or failed
+
+- **No daily runs.** GitHub turns off the schedule of a public repository after 60 days without activity. Turn it on
+  again, and start the run that was missed:
+
+  ```sh
+  gh workflow enable release-updates.yml
+  gh workflow run release-updates.yml
+  ```
+
+- **403 or 429 from GitHub.** Signed-out requests have an hourly limit. Start the run again later.
+- **The pull request was refused.** Correct the setting and start the run again: it uses the branch that is there.
+- **Anything else, or it cannot wait.** Follow [Moving a project to a new release](#moving-a-project-to-a-new-release)
+  by hand. It does not need the workflow.
 
 ## Search engines and shared links
 
