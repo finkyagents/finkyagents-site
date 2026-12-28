@@ -9,6 +9,7 @@ by the renderer and the site's theme. Docs pass when they add nothing to it that
             the trusted page, in its order
     text    has no event handler, no inline style, no address of another scheme than the web's or mail's,
             no attribute twice, and only markup that every reader splits in the same way
+    policy  the page opens as its trusted page does, up to and with its content policy
 
 The policy of a page names the scripts of its trusted page, never those of the page itself.
 """
@@ -22,6 +23,8 @@ from html import unescape
 from pathlib import Path
 from typing import NamedTuple
 
+from build import CANDIDATE
+
 # The one style rule the renderer's search box inserts. It moves with the renderer; a test looks for it there.
 STYLE = "sha256-zV3MQ6fgtrLsb57hODGckspIoXP1cxpLFmTHZ7TV13k="
 # How each kind of image starts. The name alone does not say what a file is.
@@ -31,8 +34,9 @@ RASTER = {
     ".jpeg": rb"\xff\xd8\xff",
     ".gif": rb"GIF8[79]a",
     ".webp": rb"RIFF....WEBP",
-    ".avif": rb"....ftyp",
 }
+# The brands of a still image and of a sequence. Video and other files have the same box around others.
+AVIF = {b"avif", b"avis"}
 # What Markdown is rendered to, and elements a guide may write as HTML. None of them runs or loads anything
 # but an image. Any other element belongs to the page's frame.
 TEXT = {
@@ -73,13 +77,21 @@ def attribute_problems(tag: str, attributes: tuple[tuple[str, str], ...]) -> lis
     if len(dict(attributes)) != len(attributes):
         problems.append(f"<{tag}> names an attribute twice")
     for name, value in attributes:
-        # A browser skips spaces and control characters in an address, or before it.
-        scheme = re.match(r"[a-z][a-z0-9+.-]*(?=:)", re.sub(r"[\x00-\x20]", "", value).lower())
         if name.startswith("on") or name == "style":
             problems.append(f"{name} is not allowed")
-        elif name in ADDRESSES and scheme and scheme[0] not in SCHEMES:
-            problems.append(f"{name} holds a '{scheme[0]}:' address")
+        elif name in ADDRESSES:
+            problems += address_problems(name, value)
     return problems
+
+
+def address_problems(name: str, value: str) -> list[str]:
+    """The addresses of an attribute that have another scheme. A srcset holds one for each image."""
+    for address in [image for image, _ in CANDIDATE.findall(value)] if name == "srcset" else [value]:
+        # A browser skips spaces and control characters in an address, or before it.
+        scheme = re.match(r"[a-z][a-z0-9+.-]*(?=:)", re.sub(r"[\x00-\x20]", "", address).lower())
+        if scheme and scheme[0] not in SCHEMES:
+            return [f"{name} holds a '{scheme[0]}:' address"]
+    return []
 
 
 def read(page: str) -> tuple[list[tuple[int, Element]], list[tuple[int, str]]]:
@@ -119,17 +131,36 @@ def page_problems(page: str, trusted: str) -> list[str]:
     return [f"line {page.count(chr(10), 0, start) + 1}: {problem}" for start, problem in sorted(problems)]
 
 
+def is_raster(suffix: str, content: bytes) -> bool:
+    if suffix == ".avif":
+        # The first box holds the size of the box, its name, the main brand, a version and the other brands.
+        size = int.from_bytes(content[:4], "big")
+        brands = [content[8:12], *(content[start : start + 4] for start in range(16, size, 4))]
+        return content[4:8] == b"ftyp" and 16 <= size <= len(content) and not AVIF.isdisjoint(brands)
+    return suffix in RASTER and bool(re.match(RASTER[suffix], content, re.DOTALL))
+
+
+def opening_problems(page: str, trusted: str) -> list[str]:
+    """A browser obeys a policy only in the head, and only for what comes after it. Text or an element
+    before it would end the head, so the page starts with exactly what its trusted page starts with."""
+    opening = with_policy(trusted[: trusted.find("<head>") + len("<head>")], policy(trusted))
+    if "<head>" in trusted and page.startswith(opening):
+        return []
+    return ["the content policy does not open the page"]
+
+
 def file_problems(path: Path, trusted: Path) -> list[str]:
     if not path.is_file():
         return ["missing"]
     if path.suffix == ".html":
         if not trusted.is_file():
             return ["the trusted build has no such page"]
-        return page_problems(path.read_text(encoding="utf-8"), trusted.read_text(encoding="utf-8"))
+        page, own = path.read_text(encoding="utf-8"), trusted.read_text(encoding="utf-8")
+        return page_problems(page, own) or opening_problems(page, own)
     content = path.read_bytes()
     if trusted.is_file() and (path.name == "search.json" or content == trusted.read_bytes()):
         return []
-    if path.suffix in RASTER and re.match(RASTER[path.suffix], content, re.DOTALL):
+    if is_raster(path.suffix, content):
         return []
     return ["neither the renderer's file nor a raster image"]
 
@@ -150,11 +181,13 @@ def policy(trusted: str) -> str:
     )
 
 
+def with_policy(page: str, content: str) -> str:
+    return page.replace("<head>", f'<head>\n  <meta http-equiv="Content-Security-Policy" content="{content}">', 1)
+
+
 def write_policies(docs: Path, trusted: Path) -> None:
     """Put the policy of each trusted page into it and into the page of the docs, before all it covers."""
     for twin in trusted.rglob("*.html"):
         content = policy(twin.read_text(encoding="utf-8"))
         for page in (twin, docs / twin.relative_to(trusted)):
-            text = page.read_text(encoding="utf-8")
-            meta = f'<head>\n  <meta http-equiv="Content-Security-Policy" content="{content}">'
-            page.write_text(text.replace("<head>", meta, 1), encoding="utf-8")
+            page.write_text(with_policy(page.read_text(encoding="utf-8"), content), encoding="utf-8")

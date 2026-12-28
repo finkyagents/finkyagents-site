@@ -88,20 +88,26 @@ def build_docs(
 
 def render_checked(name: str, config: str, docs: Path, target: Path, trusted: Path) -> Path:
     """Render the docs and their trusted build, the same pages with none of the project's text or files.
-    The docs reach the target only if they add nothing to it that can run, with a content policy in each page."""
+    Both reach their folders only if the docs add nothing that can run, with a content policy in each page."""
     with tempfile.TemporaryDirectory() as folder:
-        stubs, rendered = Path(folder) / "stubs", Path(folder) / "site"
+        stubs, rendered, own = (Path(folder) / part for part in ("stubs", "site", "trusted"))
         for page in docs.rglob("*.md"):
             stub = stubs / page.relative_to(docs)
             stub.parent.mkdir(parents=True, exist_ok=True)
             stub.write_text("# Page\n", encoding="utf-8")
-        render(name, config, stubs, trusted)
+        render(name, config, stubs, own)
         render(name, config, docs, rendered)
-        check_docs.write_policies(rendered, trusted)
-        if problems := check_docs.check(rendered, trusted):
+        check_docs.write_policies(rendered, own)
+        if problems := check_docs.check(rendered, own):
             raise BuildError("\n  ".join([f"the docs of {name} hold what the renderer does not write:", *problems]))
-        shutil.rmtree(target, ignore_errors=True)
-        return shutil.copytree(rendered, target)
+        replace(own, trusted)
+        return replace(rendered, target)
+
+
+def replace(source: Path, target: Path) -> Path:
+    """Make the target a copy of the source folder and return it."""
+    shutil.rmtree(target, ignore_errors=True)
+    return shutil.copytree(source, target)
 
 
 def render(name: str, config: str, docs: Path, target: Path) -> Path:
@@ -116,9 +122,7 @@ def render(name: str, config: str, docs: Path, target: Path) -> Path:
         run = subprocess.run(command, cwd=work, capture_output=True, text=True, encoding="utf-8")  # noqa: S603  a fixed command
         if run.returncode:
             raise BuildError(f"the docs of {name} do not build:\n{run.stdout}{run.stderr}")
-        shutil.rmtree(target, ignore_errors=True)
-        shutil.copytree(work / "site", target)
-    return target
+        return replace(work / "site", target)
 
 
 def main(argv: list[str] | None = None) -> int:

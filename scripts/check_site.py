@@ -10,7 +10,8 @@ site, and an anchor must name an id on the page it points to. The Markdown links
 held to the same. Links to other hosts are not followed.
 Docs: the renderer writes scripts into the pages under docs/<project>/. With --staging, the folder
 stage_docs.py wrote, each project's docs are compared with their trusted build there, scripts included.
-Every other rule holds for them too, and no other page may have an inline script.
+A folder under docs/ without a trusted build is refused. Every other rule holds for docs too, and no other
+page may have an inline script.
 """
 
 from __future__ import annotations
@@ -190,10 +191,18 @@ def link_problems(site: Path, base: str, pages: dict[Path, Page], source: Path, 
     return problems
 
 
+def docs_problems(site: Path, docs: dict[Path, Path]) -> list[str]:
+    """What each project's docs add to their trusted build. A folder of docs without one is not looked at
+    by anything that knows what docs may hold."""
+    unmatched = sorted(folder for folder in site.glob("docs/*") if folder.is_dir() and folder not in docs)
+    problems = [f"docs/{folder.name}: no trusted build" for folder in unmatched]
+    return problems + [f"docs/{folder.name}/{problem}" for folder, trusted in docs.items() for problem in check_docs.check(folder, trusted)]
+
+
 def check(site: Path, base: str, staging: Path | None = None) -> list[str]:
     docs = {site / "docs" / folder.parent.name: folder for folder in sorted(staging.glob("*/trusted"))} if staging else {}
     pages = {path: parse(path, any(path.is_relative_to(folder) for folder in docs)) for path in sorted(site.rglob("*.html"))}
-    problems = [f"docs/{folder.name}/{problem}" for folder, trusted in docs.items() for problem in check_docs.check(folder, trusted)]
+    problems = docs_problems(site, docs)
     for path, page in pages.items():
         name = path.relative_to(site).as_posix()
         problems += [f"{name}: {problem}" for problem in page.problems]

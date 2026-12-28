@@ -72,12 +72,15 @@ they reach a site or the staging folder. Docs that fail are left out whole, and 
 project, the file and the line.
 
 - **Files.** A page must be one the trusted build has. Any other file must be the trusted build's byte for
-  byte, the search index, or a raster image, by its name and its first bytes.
+  byte, the search index, or a raster image, by its name and its first bytes. An `.avif` file names an AVIF
+  brand in its file type box.
 - **Elements.** Text, lists, tables, images, code, tabs and folded blocks pass, written as Markdown or as
   HTML. Every other element, such as a script, a frame, a form, a drawing or a `meta`, must be the one the
   trusted page has at that place, a script with the same text.
 - **Attributes.** No event handler, no `style`, none named twice, and no address other than a relative one
   or one that starts with `http:`, `https:` or `mailto:`.
+- **Opening.** A page starts as its trusted page does, up to and with the content policy, so that nothing
+  moves the policy out of the head.
 - **HTML in Markdown** is not switched off, so it is read strictly: attribute values are quoted and write
   `<` as `&lt;`, and a comment ends in `-->`. Browsers repair anything else in ways a check could miss.
 
@@ -94,7 +97,8 @@ The script hashes are those of the trusted page, never of the page itself. The s
 ## Docs are not published yet
 
 The deploy calls neither `build_docs.py` nor `stage_docs.py`, and no project is pinned. Without
-`--staging`, `scripts/check_site.py` refuses a site that holds docs.
+`--staging`, `scripts/check_site.py` refuses a site that holds docs, and with it, it refuses a folder
+under `docs/` that has no trusted build there.
 
 ## The overridden template
 
