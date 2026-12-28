@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 from xml.etree import ElementTree
 
-from test_components import ROOT, Tree, build, classes, text
+from test_components import ROOT, Tree, build, classes, tab_stops, text
 
 REPOSITORY = "https://github.com/finkyagents/finkydeck-vscode"
 LISTING = "https://marketplace.visualstudio.com/items?itemName=finkyagents.finkydeck"
@@ -190,6 +190,45 @@ class FinkyDeckPageTest(unittest.TestCase):
             self.assertEqual((picture.get("width"), picture.get("height")), (size.get("width"), size.get("height")))
             self.assertIn("prefers-color-scheme: dark", drawing)
             self.assertTrue(picture.get("alt"))
+
+    @unittest.expectedFailure
+    def test_the_opening_shows_the_product_its_install_link_and_an_example(self) -> None:
+        opening = next(self.main.iter("section"))
+        self.assertTrue([image for image in opening.iter("img") if "product-logo" in classes(image)])
+        self.assertEqual([text(part) for part in opening.iter("span") if "notice" in classes(part)], ["Preview", "macOS and Windows"])
+        self.assertEqual([link.get("href") for link in opening.iter("a")], [LISTING, "#first-task", "#inspect"])
+        self.assertEqual(len([part for part in opening.iter("figure") if "example" in classes(part)]), 1)
+        # Nothing in the first view waits for a scroll or for a file as large as the whole picture.
+        self.assertEqual([image.get("src") for image in opening.iter("img") if image.get("loading") or "task-page" in image.get("src", "")], [])
+
+    @unittest.expectedFailure
+    def test_the_example_is_the_task_of_the_full_picture_and_says_it_is_made_up(self) -> None:
+        example = next(part for part in self.main.iter("figure") if "example" in classes(part))
+        self.assertIn("made-up data", text(example.findall("figcaption")[0]))
+        frame = next(part for part in example if "example-frame" in classes(part))
+        self.assertEqual(tab_stops(frame), [])
+        drawing = ElementTree.fromstring((self.out / "assets/img/finkydeck/task-page.svg").read_text(encoding="utf-8"))
+        drawn = {text(part) for part in drawing.iter("{http://www.w3.org/2000/svg}text")}
+        shown = [text(part) for part in frame.iter() if part.tag in {"p", "span"} and "example-controls" not in classes(part)]
+        self.assertGreater(len(shown), 5)
+        self.assertLessEqual(set(shown), drawn)
+
+    @unittest.expectedFailure
+    def test_the_example_does_not_let_ready_pass_for_tested(self) -> None:
+        example = next(part for part in self.main.iter("figure") if "example" in classes(part))
+        self.assertIn("Ready to accept", text(example))
+        self.assertIn("It does not mean that tests passed.", text(example))
+
+    def test_the_full_picture_is_shown_once_and_opens_at_full_size_under_what_to_inspect(self) -> None:
+        picture = "/assets/img/finkydeck/task-page.svg"
+        inspect = self.section("inspect")
+        for part in (self.main, inspect):
+            self.assertEqual([image.get("src") for image in part.iter("img")].count(picture), 1)
+            self.assertEqual([link.get("href") for link in part.iter("a")].count(picture), 1)
+
+    def test_the_headings_keep_their_anchors(self) -> None:
+        anchors = [heading.get("id") for heading in self.main.iter("h2")]
+        self.assertEqual(anchors, ["need", "install", "first-task", "flow", "inspect", "limits", "more"])
 
     def test_a_run_that_did_not_happen_has_rows_of_its_own(self) -> None:
         rows = [[text(cell) for cell in row] for body in self.main.iter("tbody") for row in body]
