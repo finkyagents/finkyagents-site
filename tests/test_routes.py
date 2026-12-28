@@ -166,6 +166,41 @@ class RoutesTest(test_release.ReleaseTest):
                 missing = [link for part in ("header", "main", "footer") for _, link in self.links("404.html", part)]
                 self.assertEqual([link for link in missing if not link.startswith((base, "#", "https://"))], [])
 
+    def listed(self) -> dict:
+        """FinkyDeck as the site's own list has it, read from a repository here whose releases hold the listed guides."""
+        project = next(project for project in build.load_projects(ROOT / "projects.toml") if project["slug"] == "finkydeck")
+        if "docs_tag" not in project:
+            self.skipTest("FinkyDeck has no docs pin")
+        headings: dict[str, list[str]] = {}
+        for guide in project["guides"]:
+            path, _, anchor = guide["path"].partition("#")
+            headings.setdefault(path, []).extend([f"## {anchor.replace('-', ' ')}"] if anchor else [])
+        for path, sections in headings.items():
+            (self.repository / path).parent.mkdir(parents=True, exist_ok=True)
+            self.commit("\n\n".join(["# Guide", *sections]) + "\n", path)
+        for tag in {project["docs_tag"], project["release_tag"]}:
+            self.git("tag", "--force", tag)
+            self.publish(tag)
+        fallback = self.fallback(project["release_tag"])
+        moved = {key: fallback[key] for key in ("repository", "docs_fallback") if key in project}
+        return {**project, **moved, "docs_commit": self.git("rev-parse", project["docs_tag"])}
+
+    def test_the_listed_pin_hosts_every_guide_and_can_be_taken_out(self) -> None:
+        project = self.listed()
+        unpinned = {key: value for key, value in project.items() if key not in ("docs_tag", "docs_commit")}
+        guides = [guide["title"] for guide in project["guides"] if guide["path"].startswith("docs/")]
+        for base in ("/", "/preview/"):
+            with self.subTest(base):
+                before = self.deploy(base, unpinned)
+                files = self.deploy(base, project, renderer=True)
+                self.assertIn((f"Guides for {project['docs_tag']}", f"{base}docs/finkydeck/"), self.links("finkydeck/index.html", "main"))
+                for name in ("llms.txt", "docs/finkydeck/llms.txt"):
+                    for title in guides:
+                        self.assertIn(f"- [{title}]({base}docs/finkydeck/", files[name].decode(), name)
+                self.assertEqual(self.deploy(base, unpinned), before)
+                self.assertEqual([name for name in before if name.startswith("docs/")], [])
+                self.assertEqual([name for name, content in before.items() if f"{base}docs/finkydeck/".encode() in content], [])
+
     def test_removing_one_of_two_pins_keeps_the_other(self) -> None:
         self.deploy("/", self.project(pin="v0.3.0"), self.project("other", pin="v0.3.0"))
         files = self.deploy("/", self.project(), self.project("other", pin="v0.3.0"))
