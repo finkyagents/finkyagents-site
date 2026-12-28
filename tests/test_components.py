@@ -148,8 +148,13 @@ class StyleGuideComponentsTest(unittest.TestCase):
             self.assertEqual(tab_stops(frame), [])
 
     def test_example_frame_keeps_the_shape_of_a_picture_of_the_task_page(self) -> None:
-        self.assertIn("aspect-ratio: 3 / 2;", rule(self.styles, ".example-frame"))
-        self.assertNotIn("overflow: hidden;", rule(self.styles, ".example-frame"), "larger text makes the frame grow")
+        # Two thirds of the width it is given, as a least height. A ratio of its own would stop the
+        # frame from growing with its text once a least height is stated beside it.
+        frame = rule(self.styles, ".example-frame")
+        self.assertIn("min-height: max(100cqi * 2 / 3, ", frame)
+        self.assertNotIn("aspect-ratio", frame)
+        self.assertNotRegex(frame, r"(?<![-\w])(max-)?height:", "larger text makes the frame grow")
+        self.assertNotIn("overflow: hidden;", frame)
 
     def test_example_frame_is_as_tall_for_a_picture_as_for_its_text(self) -> None:
         # On a narrow screen the text is taller than the picture's shape, so the frame states a
@@ -157,13 +162,11 @@ class StyleGuideComponentsTest(unittest.TestCase):
         self.assertIn("container-type: inline-size;", rule(self.styles, ".example"))
         frame = rule(self.styles, ".example-frame")
         widths = [float(width) for width in re.findall(r"@container \(width < ([\d.]+)rem\)", frame)]
-        heights = [float(height) for height in re.findall(r"min-height: ([\d.]+)rem;", frame)]
+        heights = [float(height) for height in re.findall(r"min-height: (?:max\(100cqi \* 2 / 3, )?([\d.]+)rem\)?;", frame)]
         self.assertTrue(widths)
         self.assertEqual(widths, sorted(widths, reverse=True))
         self.assertEqual(len(heights), len(widths) + 1)
         self.assertEqual(heights, sorted(heights))
-        # Without a width of its own, a least height would widen the frame to keep its shape.
-        self.assertIn("width: 100%;", frame)
 
     def test_wording_around_the_example_waits_for_approval(self) -> None:
         sections = list(self.page.iter("section"))
