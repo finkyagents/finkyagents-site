@@ -147,6 +147,24 @@ if a < 2: pass
         (docs / "one" / "linked").symlink_to(outside, target_is_directory=True)
         self.assertEqual(check_site.check(site, "/", self.work / "staging"), ["docs/finkydeck/one/linked: a symbolic link"])
 
+    def test_linked_docs_of_a_project_or_of_all_of_them_are_refused(self) -> None:
+        site = self.work / "site"
+        build.build(ROOT / "src", ROOT / "projects.toml", site, "/", "https://example.org")
+        docs = self.render({})
+        for folder in (docs, site / "docs"):
+            moved = folder.rename(self.work / "moved")
+            folder.symlink_to(moved, target_is_directory=True)
+            name = folder.relative_to(site).as_posix()
+            self.assertEqual(check_site.check(site, "/", self.work / "staging"), [f"{name}: a symbolic link"])
+            folder.unlink()
+            moved.rename(folder)
+
+    def test_the_site_check_reads_no_folder_as_a_page(self) -> None:
+        site = self.work / "site"
+        build.build(ROOT / "src", ROOT / "projects.toml", site, "/", "https://example.org")
+        self.render({"reference.html/first.md": "# First\n"})
+        self.assertEqual(check_site.check(site, "/", self.work / "staging"), [])
+
     def test_the_site_check_takes_the_scripts_of_checked_docs_only(self) -> None:
         site = self.work / "site"
         build.build(ROOT / "src", ROOT / "projects.toml", site, "/", "https://example.org")
@@ -180,13 +198,18 @@ class PageTest(unittest.TestCase):
 
     def test_text_and_plain_elements_pass(self) -> None:
         for body in ("", "<p class='a' hidden>x &lt; y</p>\n<br/><img alt='' src=\"a.png\" />", '<a href="mailto:a@example.org">x</a>',
-                     '<a href="../a/#b" title="Note: javascript: is a scheme">x</a>', '<img alt="" srcset="a.png 1x, b.png 2x">'):
+                     '<a href="../a/#b" title="Note: javascript: is a scheme">x</a>', '<img alt="" srcset="a.png 1x, b.png 2x">',
+                     '<p class = "note" id\t=\n\'a\'>x</p>'):
             self.assertEqual(self.problems(body), [])
         self.assertEqual(self.problems("", "A < B of <name> <!--"), [])
 
     def test_an_address_of_another_scheme_is_refused(self) -> None:
         for address in ("javascript:x", " JavaScript:x", "java&#10;script:x", "javascript&colon;x", "&#1;javascript:x", "data:text/html,x", "vbscript:x"):
-            self.assertRegex(self.problems(f'<a href="{address}">x</a>')[0], "^line 2: href holds a '.*:' address$")
+            for name in ("href", "xlink:href"):
+                self.assertRegex(self.problems(f'<a {name}="{address}">x</a>')[0], f"^line 2: {name} holds a '.*:' address$")
+        # White space around "=" hides neither the name nor the value.
+        self.assertEqual(self.problems('<a href = "javascript:x">x</a>'), ["line 2: href holds a 'javascript:' address"])
+        self.assertEqual(self.problems('<p onclick\n=\n"x">'), ["line 2: onclick is not allowed"])
 
     def test_elements_and_attributes_of_the_page_s_frame_are_refused(self) -> None:
         for tag in ("object", "embed", "base", "meta", "link", "style", "form", "svg", "template", "noscript", "textarea", "plaintext"):
@@ -200,7 +223,7 @@ class PageTest(unittest.TestCase):
         self.assertIn("<script> is not the renderer's", self.problems("<script>go(1<3)</script>")[0])
 
     def test_markup_that_can_be_read_in_two_ways_is_refused(self) -> None:
-        for body in ("<p/onclick=x>", "<p title=a>", '<p title="</noscript>">', "<p", "a < b", "<!--> <p> -->", "<!-- a --!> <p> -->",
+        for body in ("<p/onclick=x>", "<p title=a>", "<p title = a>", "<p title= >", '<p title="</noscript>">', "<p", "a < b", "<!--> <p> -->", "<!-- a --!> <p> -->",
                      "<!-- </noscript> -->", "<![CDATA[ x ]]>", "<?x ?>", "<p\u00a0onclick='x'>", "<p a='1'b='2'>", "<!-- never closed"):
             self.assertIn("cannot be read for certain", self.problems(body)[0], body)
 
