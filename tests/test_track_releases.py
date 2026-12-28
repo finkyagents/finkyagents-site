@@ -172,7 +172,7 @@ class UpdatesTest(test_release.ReleaseTest):
             self.update(f"README.md#{fragment} has no heading 'In short'")
 
     def test_fences_and_numbered_fragments_are_read_as_github_reads_them(self) -> None:
-        samples = "````md\n```\n## In short\n```\n````\n\n~~~~\n~~~\n## In short\n~~~~\n\n```a``` is code in a line.\n\n"
+        samples = "````md\n## In short\n````\n\n`````\n````\n## In short\n`````\n\n~~~~\n~~~\n## In short\n~~~~\n\n```a``` is code in a line.\n\n"
         self.commit(f"# Sample\n\n{samples}## In short\n\n## In short\n\n## In short-1\n\n```\n## Unclosed\n", "README.md")
         self.git("tag", "--force", "v0.3.0")
         text = self.text.replace(self.first, self.git("rev-parse", "HEAD"))
@@ -184,7 +184,7 @@ class UpdatesTest(test_release.ReleaseTest):
             self.update(f"README.md#{fragment} has no heading '{title}'")
 
     def test_two_spellings_of_one_vs_code_requirement_are_the_same(self) -> None:
-        for engine in ("^1.90.x", ">=1.90.x", " >=1.90.0\n"):
+        for engine in ("^1.90.x", ">=1.90.x", " >=1.90.0\n", ">=1.90.00", "^01.090.0"):
             self.market("0.3.0", engine)
             self.update()
         for engine in ("1.90.x", ">=1.x.x", "^1.90.1"):
@@ -218,6 +218,14 @@ class UpdatesTest(test_release.ReleaseTest):
         self.write(text)
         self.update(writes=3)
         self.assertEqual(base64.b64decode(self.sent[1]["content"]).decode(), text.replace("v0.3.0", "v0.4.0").replace(self.first, second))
+
+    def test_a_value_that_is_not_equal_to_itself_does_not_refuse_the_edit(self) -> None:
+        self.release()
+        self.write("threshold = nan\nlimits = [-nan, inf]\n" + self.text)
+        self.update(writes=3)
+        content = base64.b64decode(self.sent[1]["content"]).decode()
+        self.assertIn("threshold = nan\nlimits = [-nan, inf]\n", content)
+        self.assertEqual(tomllib.loads(content)["project"][0]["release_tag"], "v0.4.0")
 
     def test_an_answer_that_is_no_object_keeps_no_other_project_back(self) -> None:
         self.release()
