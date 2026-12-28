@@ -65,7 +65,9 @@ class LlmsTest(unittest.TestCase):
                 self.site.write(f"_site/docs/{slug}/{page}index.html", text.replace("<h1>", '<h1 id="models">'))
         if pins:
             llms.write(self.site.out, build.load_projects(self.site.projects), base, pins)
-        self.assertEqual(check_site.check(self.site.out, base), [])
+        # The stand-in pages have no trusted build; their links and structure are what matters here.
+        problems = check_site.check(self.site.out, base)
+        self.assertEqual([p for p in problems if not re.fullmatch(r"docs/[a-z]+: no trusted build", p)], [])
         self.assertEqual(list(self.site.out.rglob("llms-full.txt")), [])
         return self.site.read("llms.txt")
 
