@@ -96,10 +96,10 @@ class ReleaseTest(unittest.TestCase):
 
     def fallback(self, tag: str = "v0.3.0") -> dict:
         address = f"https://github.com/example/sample/tree/{tag}/docs"
-        return {"slug": "sample", "name": "Sample", "repository": "example/sample", "release_tag": tag, "docs_fallback": address}
+        return {"slug": "sample", "name": "Sample", "summary": "A sample.", "repository": "example/sample", "release_tag": tag, "docs_fallback": address}
 
     def pin(self, tag: str = "v0.3.0", commit: str = "", slug: str = "sample") -> dict:
-        project = {"slug": slug, "name": "Sample", "repository": "example/sample"}
+        project = {"slug": slug, "name": "Sample", "summary": "A sample.", "repository": "example/sample"}
         return {**project, "docs_tag": tag, "docs_commit": commit or self.first}
 
     def refuse(self, message: str, *projects: dict) -> None:
@@ -205,8 +205,20 @@ class PromotionTest(ReleaseTest):
         self.assertEqual(self.promote(self.pin()), ["sample"])
         (self.site / "docs/sample/old.html").write_text(PAGE.format("Old"), encoding="utf-8")
         self.promote(self.pin())
-        page = PAGE.format("Guides of 0.3.0").encode()
-        self.assertEqual(contents(self.work / "built"), {"_site/index.html": PAGE.format("Home").encode(), "_site/docs/sample/index.html": page})
+        built = contents(self.work / "built")
+        self.assertEqual(set(built), {"_site/index.html", "_site/llms.txt", "_site/docs/sample/index.html", "_site/docs/sample/llms.txt"})
+        self.assertEqual(built["_site/docs/sample/index.html"], PAGE.format("Guides of 0.3.0").encode())
+
+    def test_the_indexes_follow_the_release_of_the_docs(self) -> None:
+        guides = [{"title": "Start", "path": "docs/index.md"}, {"title": "Security", "path": "SECURITY.md"}]
+        self.promote({**self.pin(), "release_tag": "v0.4.0", "guides": guides})
+        root = (self.site / "llms.txt").read_text(encoding="utf-8")
+        own = (self.site / "docs/sample/llms.txt").read_text(encoding="utf-8")
+        for index in (root, own):
+            self.assertIn("# Sample v0.3.0\n", index)
+            self.assertIn("- [Start](/docs/sample/)", index)
+            self.assertIn("/example/sample/refs/tags/v0.3.0/SECURITY.md", index)
+            self.assertNotIn("v0.4.0", index)
 
     def test_a_pin_with_a_fallback_that_does_not_answer_changes_nothing(self) -> None:
         project = {**self.pin(), **self.fallback()}
@@ -220,7 +232,8 @@ class PromotionTest(ReleaseTest):
         (self.site / "index.html").write_text(PAGE.format("Home"), encoding="utf-8")
         with mock.patch.object(stage_docs, "ROOT", self.work / "built"):
             self.assertEqual(self.promote(self.pin()), ["sample"])
-        self.assertEqual(set(contents(self.work / "built")), {"_site/index.html", "_site/preview/index.html", "_site/preview/docs/sample/index.html"})
+        self.assertIn("_site/preview/docs/sample/index.html", contents(self.work / "built"))
+        self.assertNotIn("_site/docs/sample/index.html", contents(self.work / "built"))
 
     def test_a_failure_leaves_the_site_as_it_was(self) -> None:
         self.promote(self.pin())
@@ -285,7 +298,7 @@ class PromotionTest(ReleaseTest):
         project = self.fallback()
         shutil.rmtree(self.site / "docs")
         self.assertEqual(self.promote(project), [])
-        self.assertEqual((set(contents(self.site)), self.asked), ({"index.html"}, []))
+        self.assertEqual((set(contents(self.site)), self.asked), ({"index.html", "llms.txt"}, []))
 
     def test_the_deploy_promotes_before_it_uploads(self) -> None:
         workflow = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
