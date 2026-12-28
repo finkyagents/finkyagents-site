@@ -73,8 +73,8 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
    guides outside `docs/` at `docs_tag`, which the promoted indexes link.
 
 Once the text of the project's page is approved and `page = true`, the card links to that page;
-`/llms.txt` still lists the guides. Until then the page is a draft: it asks not to
-be indexed, and no other page links to it.
+`/llms.txt` still lists the guides. Until then the page is a draft that no other page links to. A page
+asks not to be indexed for as long as it holds the `noindex` line; taking that out is an approval of its own.
 
 A project's `logo` is one image for the card and the page. It is added only once a release holds it.
 

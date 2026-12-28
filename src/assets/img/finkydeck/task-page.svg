@@ -44,10 +44,13 @@
   <text class="strong" x="86" y="228">Codex findings</text>
   <text x="210" y="228">Changes</text>
   <text x="290" y="228">Tests</text>
+  <text x="346" y="228">Session output</text>
+  <text x="462" y="228">Attempts</text>
+  <text x="540" y="228">Brief and your answers</text>
   <rect class="line" x="16" y="241" width="688" height="1"/>
   <rect class="primary" x="86" y="239" width="102" height="3"/>
 
-  <text x="16" y="272"><tspan class="strong">Codex APPROVED</tspan>: the limiter is correct; two suggestions.</text>
+  <text x="16" y="272"><tspan class="strong">Codex APPROVED</tspan>, round 2: The limiter is correct; two suggestions on the header and the tests.</text>
 
   <rect class="line" x="16" y="290" width="3" height="78"/>
   <text x="32" y="304"><tspan class="quiet">suggestion · </tspan><tspan class="file">src/limits.ts:41</tspan></text>
