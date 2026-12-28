@@ -11,7 +11,7 @@ from test_components import ROOT, Tree, build, check_site, text
 from test_release import build_docs, contents, promote_docs
 
 SITE = "https://example.org"
-# A second project with a page of its own, beside the one the site already has.
+# A project's page that names no guide, for docs that hold no more than their first page.
 PAGE = """<!doctype html>
 <html lang="en">
 <head>
@@ -32,9 +32,9 @@ HERO = [("Projects", "#projects")]
 # The Markdown of the FinkyDeck release that is listed: each file's heading, then those of its sections. This
 # and the addresses below are written out, not read from projects.toml, so that a wrong path there is noticed.
 RELEASED = {
-    "docs/getting-started.md": ("Get started",),
+    "docs/getting-started.md": ("Get started", "What each system runs"),
     "docs/getting-started/agent-assisted-setup.md": ("Set up with an agent's help",),
-    "docs/first-task.md": ("Your first development task",),
+    "docs/first-task.md": ("Your first development task", "1. Make the starting repository", "On Windows"),
     "docs/board.md": ("The board",),
     "docs/workflows.md": ("Workflows",),
     "docs/public-private.md": ("Public code, private issues",),
@@ -61,6 +61,17 @@ HOSTED = {
 }
 # The listed guides that the hosted docs do not hold, as files of the repository at the pinned release.
 ON_GITHUB = {"Troubleshooting": "vscode/README.md#troubleshooting", "Security policy": "SECURITY.md"}
+# The guides that the FinkyDeck page links to, in its order: the words of the link, the file and its place in the
+# hosted docs, below /docs/finkydeck/.
+NAMED = [
+    ("Your first development task", "docs/first-task.md", "first-task/"),
+    ("starting repository", "docs/first-task.md#1-make-the-starting-repository", "first-task/#1-make-the-starting-repository"),
+    ("the guide's steps for Windows", "docs/first-task.md#on-windows", "first-task/#on-windows"),
+    ("Get started", "docs/getting-started.md", "getting-started/"),
+    ("About the board", "docs/board.md", "board/"),
+    ("What each system runs", "docs/getting-started.md#what-each-system-runs", "getting-started/#what-each-system-runs"),
+    ("Security policy", "SECURITY.md", ""),
+]
 
 
 def entry(project: dict) -> str:
@@ -77,6 +88,7 @@ class RoutesTest(test_release.ReleaseTest):
         self.src = self.work / "src"
         shutil.rmtree(self.src)
         shutil.copytree(ROOT / "src", self.src)
+        (self.src / "pages/finkydeck/index.html").write_text(PAGE, encoding="utf-8")
 
     def project(self, slug: str = "finkydeck", pin: str = "", fallback: bool = True) -> dict:
         project = {**self.fallback(), "slug": slug, "name": slug.title(), "page": True}
@@ -200,7 +212,9 @@ class RoutesTest(test_release.ReleaseTest):
                 self.assertEqual([link for link in missing if not link.startswith((base, "#", "https://"))], [])
 
     def listed(self) -> dict:
-        """FinkyDeck as the site's own list has it, read from a repository here whose releases hold the listed guides."""
+        """FinkyDeck as the site's own list has it, with its own page, read from a repository here whose releases hold
+        the listed guides."""
+        shutil.copy(ROOT / "src/pages/finkydeck/index.html", self.src / "pages/finkydeck")
         project = next(project for project in build.load_projects(ROOT / "projects.toml") if project["slug"] == "finkydeck")
         if "docs_tag" not in project:
             self.skipTest("FinkyDeck has no docs pin")
@@ -231,6 +245,50 @@ class RoutesTest(test_release.ReleaseTest):
                 self.assertEqual(self.deploy(base, unpinned), before)
                 self.assertEqual([name for name in before if name.startswith("docs/")], [])
                 self.assertEqual([name for name, content in before.items() if f"{base}docs/finkydeck/".encode() in content], [])
+
+    def guide_links(self) -> list[tuple[str, str]]:
+        """The links of the FinkyDeck page to single guides, wherever they are."""
+        return [link for link in self.links("finkydeck/index.html", "main") if re.search(r"/blob/|/docs/finkydeck/.", link[1])]
+
+    def at(self, tag: str) -> dict:
+        """The keys of a project whose page describes this release."""
+        self.publish(tag)
+        return {key: self.fallback(tag)[key] for key in ("release_tag", "docs_fallback")}
+
+    @unittest.skip("the build does not place the links to single guides yet")
+    def test_the_finkydeck_page_opens_each_guide_where_its_release_is(self) -> None:
+        pinned = self.listed()
+        pinned |= self.at(pinned["docs_tag"])
+        self.git("tag", "v99.0.0")
+        newer = pinned | self.at("v99.0.0")
+        unpinned = {key: value for key, value in pinned.items() if key not in ("docs_tag", "docs_commit")}
+        blob = "https://github.com/example/sample/blob/"
+        for base in ("/", "/preview/"):
+            hosted = [(name, f"{base}docs/finkydeck/{route}" if route else f"{blob}{pinned['docs_tag']}/{path}") for name, path, route in NAMED]
+            for project, expected in (
+                (pinned, hosted),
+                (unpinned, [(name, f"{blob}{pinned['docs_tag']}/{path}") for name, path, _ in NAMED]),
+                (newer, [(name, f"{blob}v99.0.0/{path}") for name, path, _ in NAMED]),
+            ):
+                with self.subTest(base, release=project["release_tag"], pin=project.get("docs_tag")):
+                    self.deploy(base, project, renderer=True)
+                    self.assertEqual(self.guide_links(), expected)
+            # The hosted docs stay in reach under the release they are of.
+            links = self.links("finkydeck/index.html", "main")
+            self.assertIn((f"Guides for {pinned['docs_tag']}", f"{base}docs/finkydeck/"), links)
+            self.assertIn(("Source of v99.0.0", "https://github.com/example/sample/tree/v99.0.0"), links)
+            self.assertIn(("release v99.0.0", "https://github.com/example/sample/releases/tag/v99.0.0"), links)
+
+    @unittest.skip("the build does not place the links to single guides yet")
+    def test_docs_without_a_heading_that_the_page_names_are_not_promoted(self) -> None:
+        project = self.listed()
+        self.commit("# Your first development task\n\n## 1. Make the starting repository\n", "docs/first-task.md")
+        self.git("tag", "v99.0.0")
+        project |= self.at("v99.0.0") | {"docs_tag": "v99.0.0", "docs_commit": self.git("rev-parse", "v99.0.0")}
+        with self.assertRaisesRegex(build.BuildError, "finkydeck/index.html: the hosted docs of v99.0.0 have no docs/first-task.md#on-windows"):
+            self.deploy("/", project, renderer=True)
+        self.assertEqual([name for name in contents(self.site) if name.startswith("docs/")], [])
+        self.assertTrue(all("/blob/v99.0.0/" in address for _, address in self.guide_links()))
 
     def test_removing_one_of_two_pins_keeps_the_other(self) -> None:
         self.deploy("/", self.project(pin="v0.3.0"), self.project("other", pin="v0.3.0"))

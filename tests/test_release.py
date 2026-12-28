@@ -26,6 +26,13 @@ import stage_docs  # noqa: E402
 
 PAGE = '<!DOCTYPE html>\n<html lang="en"><head><title>Page</title></head><body><h1>{}</h1></body></html>\n'
 RELEASE = "/repos/example/sample/releases/tags/"
+# The guides that the FinkyDeck page names, with the headings it links to.
+GUIDES = {
+    "docs/first-task.md": "# First task\n\n## 1. Make the starting repository\n\n## On Windows\n",
+    "docs/getting-started.md": "# Get started\n\n## What each system runs\n",
+    "docs/board.md": "# The board\n",
+    "SECURITY.md": "# Security policy\n",
+}
 
 
 def contents(folder: Path) -> dict[str, bytes]:
@@ -215,12 +222,13 @@ class RenderedPromotionTest(ReleaseTest):
         super().setUp()
         build.build(ROOT / "src", ROOT / "projects.toml", self.site, "/", "https://example.org")
         (self.repository / "docs" / "guide").mkdir()
-        self.commit("# Task\n\nThe first task.\n", "docs/guide/task.md")
+        for path, guide in {"docs/guide/task.md": "# Task\n\nThe first task.\n", **GUIDES}.items():
+            self.commit(guide, path)
 
     def release(self, text: str) -> dict:
         commit = self.commit(text)
         self.git("tag", "--force", "v0.3.0")
-        return {**self.pin(commit=commit, slug="finkydeck"), "release_tag": "v0.3.0"}
+        return {**self.pin(commit=commit, slug="finkydeck"), "release_tag": "v0.3.0", "guides": [{"title": "Guide", "path": path} for path in GUIDES]}
 
     def publish_docs(self, project: dict) -> list[str]:
         return promote_docs.promote([project], self.site, "/", "https://example.org", source=self.source)
