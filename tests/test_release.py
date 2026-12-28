@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import http.server
 import json
 import os
@@ -16,6 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import build  # noqa: E402
 import check_release  # noqa: E402
+import check_site  # noqa: E402
 import promote_docs  # noqa: E402
 import stage_docs  # noqa: E402
 
@@ -198,6 +201,46 @@ class IdentityTest(ReleaseTest):
         self.assertEqual({credentials for _, credentials in self.asked}, {None})
 
 
+class RenderedPromotionTest(ReleaseTest):
+    """Promotion with the locked renderer, whose pages carry inline scripts, into the real site."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        build.build(ROOT / "src", ROOT / "projects.toml", self.site, "/", "https://example.org")
+        (self.repository / "docs" / "guide").mkdir()
+        self.commit("# Task\n\nThe first task.\n", "docs/guide/task.md")
+
+    def release(self, text: str) -> dict:
+        commit = self.commit(text)
+        self.git("tag", "--force", "v0.3.0")
+        return self.pin(commit=commit, slug="finkydeck")
+
+    def publish_docs(self, project: dict) -> list[str]:
+        return promote_docs.promote([project], self.site, "/", "https://example.org", source=self.source)
+
+    def test_the_renderer_s_scripts_are_published_and_named_by_their_page_s_policy(self) -> None:
+        self.assertEqual(self.publish_docs(self.release("# Guides\n\n[Task](guide/task.md)\n")), ["finkydeck"])
+        docs = self.site / "docs" / "finkydeck"
+        for name in ("index.html", "guide/task/index.html", "404.html"):
+            page = (docs / name).read_text(encoding="utf-8")
+            scripts = re.findall(r"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", page, re.DOTALL)
+            self.assertTrue(scripts, name)
+            hashes = {f"'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'" for script in scripts}
+            found = re.search(r"script-src ([^;]*);", page)
+            self.assertEqual(set(found[1].split()) if found else set(), {"'self'", *hashes}, name)
+        problems = check_site.check(self.site, "/")
+        self.assertTrue(problems, "the site's own check still refuses an inline script")
+        self.assertEqual([p for p in problems if not re.fullmatch(r"docs/finkydeck/.*: inline script", p)], [])
+
+    def test_a_script_of_the_project_s_own_is_refused(self) -> None:
+        self.publish_docs(self.release("# Guides\n"))
+        before = contents(self.work / "built")
+        for script in ("<script>run()</script>", '<script id="__config" type="application/json">{}</script>'):
+            with self.assertRaisesRegex(build.BuildError, "docs/finkydeck/index.html: .*not the renderer's"):
+                self.publish_docs(self.release(f"# Guides\n\n{script}\n"))
+            self.assertEqual(contents(self.work / "built"), before)
+
+
 class PromotionTest(ReleaseTest):
     def test_verified_docs_join_the_site_and_replace_those_before_them(self) -> None:
         self.assertEqual(self.promote(self.fallback()), [])
@@ -247,8 +290,8 @@ class PromotionTest(ReleaseTest):
             self.refuse_promotion("^sample: does not build", good)
         with mock.patch(f"{__name__}.render", side_effect=lambda *call: call[-1].mkdir(parents=True)):
             self.refuse_promotion("^sample: .*no index.html", good)
-        with mock.patch(f"{__name__}.PAGE", PAGE.replace("<h1>", '<script>run()</script><a href="gone/">Gone</a><h1>')):
-            self.refuse_promotion("docs/sample/index.html: .*inline script.*gone/", good)
+        with mock.patch(f"{__name__}.PAGE", PAGE.replace("<h1>", '<a href="gone/">Gone</a><h1>')):
+            self.refuse_promotion("docs/sample/index.html: .*gone/", good)
         rename = Path.rename
         with mock.patch.object(Path, "rename", lambda path, to: self.fail_once(path) or rename(path, to)), self.assertRaises(OSError):
             self.promote(good)
