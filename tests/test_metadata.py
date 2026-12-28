@@ -1,14 +1,19 @@
-import os
-import re
+import contextlib
+import io
 import shutil
 import struct
-import subprocess
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import ClassVar
 from xml.etree import ElementTree
 
 from test_components import ROOT, Tree, build, classes, text
+
+# isort: split
+import check_live  # found through the path that test_components adds
 
 HOST = "https://example.org"
 PUBLIC = {"index.html": "", "finkydeck/index.html": "finkydeck/"}
@@ -86,7 +91,7 @@ class IndexingTest(unittest.TestCase):
 
     def kept_out(self) -> set[str]:
         pages = self.out.rglob("*.html")
-        return {page.relative_to(self.out).as_posix() for page in pages if build.NOINDEX in page.read_text(encoding="utf-8")}
+        return {page.relative_to(self.out).as_posix() for page in pages if build.Robots(page.read_text(encoding="utf-8")).noindex}
 
     def test_without_the_flag_only_the_home_page_is_offered(self) -> None:
         self.assertEqual(build_site(self.src, self.out), [f"{HOST}/"])
@@ -111,63 +116,102 @@ class IndexingTest(unittest.TestCase):
         self.assertEqual(self.kept_out(), {*NEVER_INDEXED, *PUBLIC})
 
 
-# Answers as curl would: the sitemap from a file, with the exit status of the request, and a page otherwise.
-CURL = """#!/bin/sh
-for url; do :; done
-case $url in
-*/sitemap.xml) cat "$SITEMAP"; exit "$STATUS" ;;
-*) echo '<link rel="canonical" href="page">' ;;
-esac
-"""
+    def test_a_commented_out_tag_does_not_stand_in_for_a_real_one(self) -> None:
+        page = self.src / "pages" / "index.html"
+        source = page.read_text(encoding="utf-8")
+        page.write_text(source.replace("</head>", f"<!-- {build.NOINDEX} -->\n</head>"), encoding="utf-8")
+        for base, noindex in (("/", True), ("/preview/", False)):
+            with self.subTest(base=base):
+                self.assertEqual(build_site(self.src, self.out, base, noindex), [])
+                self.assertIn("index.html", self.kept_out())
+
+
+class Answers(BaseHTTPRequestHandler):
+    """Answers each path with the status and body set for it, and 404 for any other."""
+
+    routes: ClassVar[dict[str, tuple[int, str]]] = {}
+
+    def do_GET(self) -> None:
+        status, body = self.routes.get(self.path, (404, ""))
+        self.send_response(status)
+        if status in (301, 302):
+            self.send_header("Location", "/elsewhere")
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
 
 
 class LiveCheckTest(unittest.TestCase):
-    """The commands the README gives for looking at the deployed sitemap and its pages."""
+    """The check of the deployed sitemap, its pages and their share images."""
 
     def setUp(self) -> None:
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.work = Path(folder.name)
-        (self.work / "curl").write_text(CURL, encoding="utf-8")
-        (self.work / "curl").chmod(0o755)
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        section = readme.split("## Search engines and shared links")[1]
-        self.commands = re.findall(r"```sh\n(.*?)```", section, re.DOTALL)[0]
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Answers)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.site = f"http://127.0.0.1:{server.server_port}"
+        self.home, self.docs = f"{self.site}/", f"{self.site}/docs/finkydeck/"
+        Answers.routes = {"/elsewhere": (200, ""), "/share.png": (200, "png")}
+        self.page("/")
 
-    def passes(self, answer: str, status: int = 0, commands: str = "") -> bool:
-        (self.work / "answer").write_text(answer, encoding="utf-8")
-        path = f"{self.work}{os.pathsep}{os.environ['PATH']}"
-        env = {**os.environ, "PATH": path, "SITEMAP": str(self.work / "answer"), "STATUS": str(status)}
-        run = subprocess.run(["sh", "-c", commands or self.commands], env=env, capture_output=True, check=False)
-        return run.returncode == 0
+    def page(self, path: str, status: int = 200, canonical: str = "", extra: str = "", image: str = "") -> None:
+        head = f'<link rel="canonical" href="{canonical or self.site + path}">'
+        head += f'<meta property="og:image" content="{image or self.site + "/share.png"}">{extra}'
+        Answers.routes[path] = (status, f"<html><head>{head}</head><body></body></html>")
 
-    def listing(self, *addresses: str) -> str:
-        entries = "".join(f"  <url><loc>{address}</loc></url>\n" for address in addresses)
-        return f"<urlset>\n{entries}</urlset>\n"
+    def listing(self, *addresses: str) -> None:
+        entries = "".join(f"<url><loc>{address}</loc></url>" for address in addresses)
+        urlset = f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{entries}</urlset>'
+        Answers.routes["/sitemap.xml"] = (200, urlset)
 
-    def test_a_sitemap_without_the_expected_pages_fails_the_check(self) -> None:
-        home = "https://finkyagents.ai/"
-        self.assertTrue(self.passes(self.listing(home)))
-        self.assertFalse(self.passes(self.listing()))
-        self.assertFalse(self.passes(self.listing(f"{home}docs/finkydeck/")))
-        self.assertFalse(self.passes("<h1>Not found</h1>\n"))
-        self.assertFalse(self.passes(self.listing(home), status=22))
+    def check(self, *expected: str) -> None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            check_live.check(list(expected), self.site)
 
-    def test_a_sitemap_with_a_page_that_was_not_approved_fails_the_check(self) -> None:
-        home = "https://finkyagents.ai/"
-        self.assertFalse(self.passes(self.listing(home, f"{home}finkydeck/")))
-        self.assertFalse(self.passes(self.listing(home, f"{home}docs/finkydeck/")))
+    def refused(self, *expected: str) -> None:
+        with self.assertRaises(build.BuildError):
+            self.check(*expected)
 
-    def test_the_guides_under_approved_docs_pass_the_check(self) -> None:
-        home, docs = "https://finkyagents.ai/", "https://finkyagents.ai/docs/finkydeck/"
-        approved = self.commands.replace(f"expected='{home}'", f"expected='{home} {docs}'")
-        self.assertNotEqual(approved, self.commands)
-        self.assertTrue(self.passes(self.listing(home, docs, f"{docs}guide/first-task/"), commands=approved))
-        self.assertFalse(self.passes(self.listing(home, docs, f"{home}docs/other/"), commands=approved))
+    def test_the_approved_pages_and_the_guides_under_approved_docs_pass(self) -> None:
+        self.page("/docs/finkydeck/")
+        self.page("/docs/finkydeck/guide/")
+        self.listing(self.home, self.docs, f"{self.docs}guide/")
+        self.check(self.home, self.docs)
+        self.listing()
+        self.check()
 
-    def test_with_nothing_approved_the_check_expects_an_empty_sitemap(self) -> None:
-        none = self.commands.replace("expected='https://finkyagents.ai/'", "expected=''")
-        self.assertNotEqual(none, self.commands)
-        self.assertTrue(self.passes(self.listing(), commands=none))
-        self.assertFalse(self.passes(self.listing("https://finkyagents.ai/"), commands=none))
-        self.assertFalse(self.passes("<h1>Not found</h1>\n", commands=none))
+    def test_a_sitemap_that_is_not_the_approved_one_is_refused(self) -> None:
+        self.page("/finkydeck/")
+        for listed in ((), (self.home, f"{self.site}/finkydeck/")):
+            with self.subTest(listed=listed):
+                self.listing(*listed)
+                self.refused(self.home)
+        for answer in ((404, ""), (200, "<h1>Not found</h1>"), (200, "not XML")):
+            with self.subTest(answer=answer):
+                Answers.routes["/sitemap.xml"] = answer
+                self.refused()
+
+    def test_a_listed_page_or_share_image_that_is_not_right_is_refused(self) -> None:
+        self.listing(self.home)
+        self.check(self.home)
+        for name, broken in {
+            "redirect": {"status": 301, "extra": build.NOINDEX},
+            "no content": {"status": 204},
+            "noindex": {"extra": build.NOINDEX},
+            "canonical": {"canonical": f"{self.site}/other/"},
+            "image missing": {"image": f"{self.site}/gone.png"},
+            "image redirects": {"image": f"{self.site}/moved.png"},
+            "image elsewhere": {"image": "https://example.org/share.png"},
+        }.items():
+            with self.subTest(name):
+                Answers.routes["/moved.png"] = (302, "")
+                self.page("/", **broken)
+                self.refused(self.home)
+        Answers.routes["/"] = (200, f'<head></head><body><link rel="canonical" href="{self.home}"></body>')
+        self.refused(self.home)
+
+
+if __name__ == "__main__":
+    unittest.main()
