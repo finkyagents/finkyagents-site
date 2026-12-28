@@ -296,10 +296,31 @@ def render_page(
     return page
 
 
+class Robots(HTMLParser):
+    """Reads whether the head of a page asks search engines not to index it. A comment asks nothing."""
+
+    def __init__(self, page: str) -> None:
+        super().__init__()
+        self.in_head, self.noindex = False, False
+        self.feed(page)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {name: (value or "").lower() for name, value in attrs}
+        if tag in ("head", "body"):
+            self.in_head = tag == "head"
+        elif tag == "meta" and self.in_head and values.get("name") == "robots":
+            self.noindex |= "noindex" in (part.strip() for part in values.get("content", "").split(","))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "head":
+            self.in_head = False
+
+
 def write_sitemap(site: Path, base: str, site_url: str) -> list[str]:
     """Write sitemap.xml for the pages a built site holds and lets search engines index, and return their
     addresses. Whoever puts docs into the site calls it again, so docs are listed only once they are there."""
-    pages = [path for path in site.rglob("*.html") if path.is_file() and NOINDEX not in path.read_text(encoding="utf-8")]
+    pages = [path for path in site.rglob("*.html") if path.is_file() and not Robots(path.read_text(encoding="utf-8")).noindex]
     root = f"{site_url.rstrip('/')}{base}"
     listed = sorted(root + quote(url_path(path.relative_to(site)).removeprefix("/")) for path in pages)
     entries = "".join(f"  <url><loc>{html.escape(address)}</loc></url>\n" for address in listed)

@@ -96,17 +96,32 @@ There are two approvals, and each is the owner's:
 The 404 pages, the style guide and drafts stay out in every build. The sitemap is written from the pages
 that are in the built site without a `noindex` line, so docs are listed only once they are promoted.
 
-After a deploy that changes this, look at the live site signed out:
+After a deploy that changes this, look at the live site signed out. First set `expected` to the addresses
+the approvals call for, separated by spaces: the home page; `https://finkyagents.ai/finkydeck/` once that
+page is approved; and `https://finkyagents.ai/docs/<project>/` for each project with a docs pin. While the
+deploy uses `--noindex`, set it to `''`.
 
 ```sh
-curl -sS https://finkyagents.ai/sitemap.xml | grep -o 'https://finkyagents[^<]*' | while read -r url; do
-  curl -sS -o /dev/null -w '%{http_code} %{url}\n' "$url"
-  curl -sS "$url" | grep -E 'noindex|rel="canonical"|name="description"|property="og:'
+sh -eu <<'EOF'
+expected='https://finkyagents.ai/'
+fail() { echo "$1" >&2; exit 1; }
+sitemap=$(curl -fsS https://finkyagents.ai/sitemap.xml) || fail 'no sitemap'
+printf '%s\n' "$sitemap" | grep -q '</urlset>' || fail 'the answer is not a sitemap'
+listed=$(printf '%s\n' "$sitemap" | sed -n 's|.*<loc>\(.*\)</loc>.*|\1|p')
+[ -n "$expected" ] || [ -z "$listed" ] || fail "expected an empty sitemap, found: $listed"
+for url in $expected; do
+  printf '%s\n' "$listed" | grep -qxF "$url" || fail "not in the sitemap: $url"
 done
+for url in $listed; do
+  curl -fsS -o /dev/null -w '%{http_code} %{url}\n' "$url" || fail "does not answer: $url"
+  curl -fsS "$url" | grep -E 'noindex|rel="canonical"|name="description"|property="og:' || fail "no metadata: $url"
+done
+echo 'sitemap checked'
+EOF
 ```
 
-Every address must answer `200`, name itself as canonical and hold no `noindex`. An address in `og:image`
-must answer `200` too.
+It must end with `sitemap checked`. Every address must answer `200`, name itself as canonical and hold no
+`noindex`. An address in `og:image` must answer `200` too.
 
 A shared link shows a page's `og:` tags, whether or not the page is indexed. The description repeats the
 sentence under the page's heading, so change both together. The image is a PNG of 1200×630 in
