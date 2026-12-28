@@ -58,13 +58,13 @@
         <li>Open FinkyDeck in the Activity Bar and press <strong>Start the deck</strong>. If FinkyDeck is not there, VS Code does not trust the open folder yet.</li>
         <li>Make the <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/docs/first-task.md#1-make-the-starting-repository">starting repository</a>, push it to your GitHub account and open its folder in VS Code. Run <strong>FinkyDeck: Add workspace folder as project</strong>, then do what <strong>Setup</strong> in the sidebar lists.</li>
         <li>In <strong>FinkyDeck: Settings</strong>, set the project's <code>test</code> command to <code>python3 -m unittest -v</code>. Without one, no tests run. On Windows leave it empty and follow <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/docs/first-task.md#on-windows">the guide's steps for Windows</a>.</li>
-        <li>Press <strong>New task</strong>. Choose your project and <strong>Development</strong>, and give the task the title <code>Cover three slugify cases</code>. Under <strong>What should the agent do?</strong> enter this, then press <strong>Add to queue</strong>:
+        <li>Press <strong>New task</strong>. Choose your project and <strong>Development</strong>, and give the task the title <code>Cover three slugify cases</code>. Under <strong>What should the agent do?</strong> enter this, then press <strong>Add to queue</strong>. On Windows, write <code>py -m unittest -v</code> in the prompt in place of <code>python3 -m unittest -v</code>.
           <div class="terminal">
             <pre tabindex="0"><code>Add tests to test_slug.py for slugify in slug.py: an empty string, leading and trailing spaces, and repeated separators. Do not change slug.py. Run `python3 -m unittest -v` and make it pass.</code></pre>
             <!-- include: copy-button -->
           </div>
         </li>
-        <li>Open the task when it is ready. <strong>Tests</strong> must say <strong>Passed</strong> for the latest round in <strong>Attempts</strong>, with <code>exit code 0</code>. <strong>Changes</strong> must list <code>test_slug.py</code> and not <code>slug.py</code>. Read the diff: each of the three cases must be there.</li>
+        <li>Open the task when it is ready. On macOS, <strong>Tests</strong> must say <strong>Passed</strong> for the latest round in <strong>Attempts</strong>, with <code>exit code 0</code>. <strong>Changes</strong> must list <code>test_slug.py</code> and not <code>slug.py</code>. Read the diff: each of the three cases must be there. On Windows there is no <strong>Tests</strong> tab: once you have read the diff, run <code>py -m unittest -v</code> yourself in <code>.claude/worktrees/deck-&lt;id&gt;</code>; it must end in <code>OK</code>. This runs what the agent wrote as you, with no sandbox.</li>
         <li>You can stop here. The deck puts nothing of the task on GitHub until you press <strong>Accept: open pull request</strong>.</li>
       </ol>
       <p>With a project of your own: <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/docs/getting-started.md">Get started</a>.</p>
@@ -102,7 +102,7 @@
         <table class="table">
           <caption id="tests-caption">What a ready task shows about its tests</caption>
           <thead>
-            <tr><th scope="col">Your test command</th><th scope="col">Status line</th><th scope="col">Tests tab</th></tr>
+            <tr><th scope="col">Your test command</th><th scope="col">Status line, if lint did not fail</th><th scope="col">Tests tab</th></tr>
           </thead>
           <tbody>
             <tr><th scope="row">Passed</th><td>"Ready to accept", unless the reviewer asks for changes</td><td>"Passed", this round's number, the command and its exit code</td></tr>
