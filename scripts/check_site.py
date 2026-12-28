@@ -10,7 +10,7 @@ site, and an anchor must name an id on the page it points to. The Markdown links
 held to the same. Links to other hosts are not followed.
 Docs: the renderer writes scripts into the pages under docs/<project>/. With --staging, the folder
 stage_docs.py wrote, each project's docs are compared with their trusted build there, scripts included.
-A folder under docs/ without a trusted build is refused. Every other rule holds for docs too, and no other
+Anything else under docs/, a folder without a trusted build or a loose file, is refused. Every other rule holds for docs too, and no other
 page may have an inline script.
 """
 
@@ -192,10 +192,10 @@ def link_problems(site: Path, base: str, pages: dict[Path, Page], source: Path, 
 
 
 def docs_problems(site: Path, docs: dict[Path, Path]) -> list[str]:
-    """What each project's docs add to their trusted build. A folder of docs without one is not looked at
-    by anything that knows what docs may hold."""
-    unmatched = sorted(folder for folder in site.glob("docs/*") if folder.is_dir() and folder not in docs)
-    problems = [f"docs/{folder.name}: no trusted build" for folder in unmatched]
+    """What each project's docs add to their trusted build. Anything else under docs/ is not looked at by
+    anything that knows what docs may hold."""
+    unmatched = sorted(path for path in site.glob("docs/*") if path not in docs)
+    problems = [f"docs/{path.name}: {'no trusted build' if path.is_dir() else 'not in the docs of a project'}" for path in unmatched]
     return problems + [f"docs/{folder.name}/{problem}" for folder, trusted in docs.items() for problem in check_docs.check(folder, trusted)]
 
 

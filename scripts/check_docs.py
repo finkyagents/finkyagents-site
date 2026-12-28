@@ -3,8 +3,8 @@
 The trusted build has the same pages with none of the project's text and files, so all it holds was written
 by the renderer and the site's theme. Docs pass when they add nothing to it that can run:
 
-    files   a page is one the trusted build has; any other file is the trusted build's byte for byte, its
-            search index, or a raster image
+    files   a page is one the trusted build has; any other file is the trusted build's byte for byte, a
+            search index of the same shape and settings, or a raster image
     frame   the elements that plain text does not use, scripts with their text among them, are those of
             the trusted page, in its order
     text    has no event handler, no inline style, no address of another scheme than the web's or mail's,
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import re
 from html import unescape
 from pathlib import Path
@@ -35,6 +36,8 @@ RASTER = {
     ".gif": rb"GIF8[79]a",
     ".webp": rb"RIFF....WEBP",
 }
+# What the renderer's search script reads of each entry of its index. The paths and tags are lists of strings.
+ENTRY = {"location": str, "level": int, "title": str, "text": str, "path": list, "tags": list}
 # The brands of a still image and of a sequence. Video and other files have the same box around others.
 AVIF = {b"avif", b"avis"}
 # What Markdown is rendered to, and elements a guide may write as HTML. None of them runs or loads anything
@@ -142,6 +145,24 @@ def is_raster(suffix: str, content: bytes) -> bool:
     return suffix in RASTER and bool(re.match(RASTER[suffix], content, re.DOTALL))
 
 
+def is_entry(entry: object) -> bool:
+    if not isinstance(entry, dict) or {key: type(value) for key, value in entry.items()} != ENTRY:
+        return False
+    return all(isinstance(text, str) for text in entry["path"] + entry["tags"])
+
+
+def is_search_index(content: bytes, trusted: bytes) -> bool:
+    """The entries hold the project's own text. The settings beside them do not depend on it."""
+    try:
+        # A browser reads the index as UTF-8 only; json would guess other encodings from bytes.
+        index = json.loads(content.decode("utf-8"))
+    except ValueError:
+        return False
+    if not isinstance(index, dict) or index.keys() != {"config", "items"} or not isinstance(index["items"], list):
+        return False
+    return index["config"] == json.loads(trusted)["config"] and all(map(is_entry, index["items"]))
+
+
 def opening_problems(page: str, trusted: str) -> list[str]:
     """A browser obeys a policy only in the head, and only for what comes after it. Text or an element
     before it would end the head, so the page starts with exactly what its trusted page starts with."""
@@ -160,8 +181,12 @@ def file_problems(path: Path, trusted: Path) -> list[str]:
         page, own = path.read_text(encoding="utf-8"), trusted.read_text(encoding="utf-8")
         return page_problems(page, own) or opening_problems(page, own)
     content = path.read_bytes()
-    if trusted.is_file() and (path.name == "search.json" or content == trusted.read_bytes()):
-        return []
+    if trusted.is_file():
+        own = trusted.read_bytes()
+        if content == own:
+            return []
+        if path.name == "search.json":
+            return [] if is_search_index(content, own) else ["not a search index of the renderer"]
     if is_raster(path.suffix, content):
         return []
     return ["neither the renderer's file nor a raster image"]
