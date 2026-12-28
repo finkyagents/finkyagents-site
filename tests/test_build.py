@@ -219,6 +219,21 @@ class BuildTest(unittest.TestCase):
                     build.apply_base(f'<img srcset="{value}">', "/preview/"), f'<img srcset="{expected}">'
                 )
 
+    def test_base_parts_a_srcset_after_reading_its_character_references(self) -> None:
+        # The browser reads the references first, so a written comma, space or slash is a real one.
+        # Everything but the added prefix stays as it was written.
+        for value, expected in (
+            ("/a.png&#44; (detail.png 2x, /b.png 3x", "/preview/a.png&#44; (detail.png 2x, /preview/b.png 3x"),
+            ("/a.png&comma; (d.png 2x, /b.png 3x", "/preview/a.png&comma; (d.png 2x, /preview/b.png 3x"),
+            ("/a.png 1x&#x2c;&#32;/b.png 2x", "/preview/a.png 1x&#x2c;&#32;/preview/b.png 2x"),
+            ("&#47;a.png?x=1&y=2&amp;z=3 1x", "/preview&#47;a.png?x=1&y=2&amp;z=3 1x"),
+            ("&#47;&#47;example.com/a.png 1x", "&#47;&#47;example.com/a.png 1x"),
+        ):
+            with self.subTest(value):
+                self.assertEqual(
+                    build.apply_base(f'<img srcset="{value}">', "/preview/"), f'<img srcset="{expected}">'
+                )
+
     def test_base_prefixes_images_in_either_quote_and_with_spaced_equals(self) -> None:
         for written, expected in (
             ("srcset='/a.png 1x, /b.png 2x'", "srcset='/preview/a.png 1x, /preview/b.png 2x'"),
