@@ -33,6 +33,7 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `scripts/stage_docs.py` | Renders the docs of each pinned project from its release's commit into `_staging/`, outside the site. |
 | `scripts/check_release.py` | Checks each docs pin and `docs_fallback` against the project's release, signed out. CI runs it. |
 | `scripts/promote_docs.py` | Puts the docs of the pinned projects into the built site once all of them are verified. CI and the deploy run it; with no pin it does nothing. |
+| `scripts/check_live.py` | Checks the deployed sitemap, its pages and share images, signed out. Run by hand after a deploy. |
 | `scripts/check.sh` | The gate: lint, type check, tests, and a check of the built pages and their links. |
 
 ## Moving a project to a new release
@@ -99,9 +100,44 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
 
 Once the text of the project's page is approved and `page = true`, the card links to that page;
 `/llms.txt` still lists the guides. Until then the page is a draft that no other page links to. A page
-asks not to be indexed for as long as it holds the `noindex` line; taking that out is an approval of its own.
+asks not to be indexed for as long as it holds the `noindex` line; taking that out is an approval of its own,
+as [Search engines and shared links](#search-engines-and-shared-links) describes.
 
 A project's `logo` is one image for the card and the page. It is added only once a release holds it.
+
+## Search engines and shared links
+
+**Search engines are asked not to index any page.** The owner has not approved indexing yet, so the deploy
+builds with `--noindex`: every page holds the `noindex` line and `sitemap.xml` is empty. `robots.txt` still
+lets crawlers in, because one that cannot read a page cannot see that line.
+
+There are two approvals, and each is the owner's:
+
+| Approved | Change |
+|---|---|
+| Indexing the site | Take `--noindex` out of both `build.py` and `promote_docs.py` in `deploy.yml` and `ci.yml`, and out of the test in `tests/test_release.py` that names the deploy's steps. The home page is then indexed, and so are the docs of every pinned project and `/docs/`, which lists them. |
+| Indexing the FinkyDeck page | Take the `noindex` line out of `src/pages/finkydeck/index.html`, and bring the tests that expect it in line. It has no effect while the deploy uses `--noindex`. |
+
+The 404 pages, the style guide and drafts stay out in every build. The sitemap is written from the pages
+that are in the built site without a `noindex` line, so docs are listed only once they are promoted.
+
+After a deploy that changes this, check the live site signed out. Give `check_live.py` the addresses the
+approvals call for: the home page; `https://finkyagents.ai/finkydeck/` once that page is approved; and,
+once a project has a docs pin, `https://finkyagents.ai/docs/` and `https://finkyagents.ai/docs/<project>/`
+for each project with one. While the deploy uses `--noindex`, give it none.
+
+```sh
+uv run --locked python scripts/check_live.py https://finkyagents.ai/
+```
+
+It must end with `sitemap checked`. The sitemap may list nothing but those addresses and the guides under a
+project's docs address among them. Every listed page must answer `200` without a redirect, name itself as canonical
+and not ask to be left out, and an `og:image` must be on the site and answer `200` with a PNG. It prints each page's
+description and `og:` tags to read.
+
+A shared link shows a page's `og:` tags, whether or not the page is indexed. The description repeats the
+sentence under the page's heading, so change both together. The image is a PNG of 1200×630 in
+`src/assets/img/`, because the services that show links do not draw SVG.
 
 ## Where the docs links lead
 

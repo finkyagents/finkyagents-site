@@ -23,7 +23,8 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: sh scripts/check.sh
-      # The pages stay out of search engines while some of their text is placeholder wording.
+      # The pages stay out of search engines until the owner approves indexing: see "Search engines and
+      # shared links" in the README.
       - run: uv run --locked python scripts/build.py --noindex
       # Does nothing while no project pins its docs. A failure stops the job, so the last deployed site stays.
       - run: uv run --locked python scripts/promote_docs.py --noindex

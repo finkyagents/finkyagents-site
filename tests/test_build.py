@@ -295,6 +295,10 @@ class BuildTest(unittest.TestCase):
         self.assertNotIn("404", sitemap)
         self.assertIn("Sitemap: https://example.org/sitemap.xml", self.site.read("robots.txt"))
 
+    def test_sitemap_writes_an_address_as_a_link_would(self) -> None:
+        self.site.write("src/pages/a b é/index.html", PAGE)
+        self.assertIn("https://example.org/a%20b%20%C3%A9/", self.site.build())
+
     def test_preview_build_is_not_indexed(self) -> None:
         listed = self.site.build(base="/preview/")
         self.assertEqual(listed, [])

@@ -121,12 +121,12 @@ under `docs/` but the folders of projects that have a trusted build there.
 
 `main.html` extends the renderer's `base.html` and fills two of its blocks. No template is copied.
 
-- `extrahead`: the `noindex` tag, `tokens.css`, `docs.css` and `menu.css`.
+- `extrahead`: the `noindex` tag, which the 404 page always has, `tokens.css`, `docs.css` and `menu.css`.
 - `header`: a bar with the links to the site, the project and the release the docs were taken from,
   then the renderer's own header, through `super()`, and, for a browser without scripts, a menu of
   the pages: a `details` element built from `nav`.
 
-It uses `nav`, `config.site_name` and the values under `[project.extra]` in `zensical.toml`.
+It uses `nav`, `page.canonical_url`, `config.site_name` and the values under `[project.extra]` in `zensical.toml`.
 
 ## Moving to another version of the renderer
 

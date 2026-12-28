@@ -98,6 +98,9 @@ def render_checked(name: str, config: str, docs: Path, target: Path, trusted: Pa
             stub.write_text("# Page\n", encoding="utf-8")
         render(name, config, stubs, own)
         render(name, config, docs, rendered)
+        # The renderer's sitemap lists its pages whether or not they may be indexed. The site's own lists the docs.
+        for folder in (own, rendered):
+            (folder / "sitemap.xml").unlink(missing_ok=True)
         check_docs.write_policies(rendered, own)
         if problems := check_docs.check(rendered, own):
             raise BuildError("\n  ".join([f"the docs of {name} hold what the renderer does not write:", *problems]))

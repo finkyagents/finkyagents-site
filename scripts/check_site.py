@@ -101,7 +101,7 @@ class Page(HTMLParser):
         self.count(tag)
         if tag == "html" and values.get("lang"):
             self.lang = True
-        self.noindex = self.noindex or is_noindex(tag, values)
+        self.noindex |= "head" in self.open and is_noindex(tag, values)
         if tag == "img" and "alt" not in values:
             self.problems.append(f"line {line}: <img> without alt")
         self.problems += [f"line {line}: {problem}" for problem in inline_code(tag, values) if not (self.compared and problem == "inline script")]
