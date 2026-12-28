@@ -370,4 +370,12 @@ class PromotionTest(ReleaseTest):
         step = " ".join(update.split("\n4. ")[1].split("\n5. ")[0].split())
         self.assertIn("only to a release that is approved for them and passes the pin's checks", step)
         self.assertIn("leave `docs_tag` and `docs_commit` as they are", step)
-        self.assertIn("`release_tag` and `docs_fallback` still move", step)
+        self.assertIn("`release_tag` still moves", step)
+        self.assertIn("`docs_fallback` is set as step 3 says", step)
+
+    def test_the_fallback_moves_only_to_a_release_that_passes_its_own_checks(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        update = readme.split("## Moving a project to a new release\n")[1].split("\n## ")[0]
+        step = " ".join(update.split("\n3. ")[1].split("\n4. ")[0].split())
+        self.assertIn("only if the release passes the fallback's checks: published, immutable, not a pre-release", step)
+        self.assertIn("Otherwise remove the key", step)
