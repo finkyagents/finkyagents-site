@@ -6,6 +6,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,20 +54,27 @@ HOSTED = f"""- [One documentation](BASEdocs/one/)
 """
 
 
+# The pages of the hosted docs, each with its heading.
+BUILT = {page: f'<h1 id="models">{title}</h1>' for page, title in (("", "Docs"), ("settings/", "Settings"), ("guide/", "Guide"))}
+
+
 class LlmsTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.site = Site(folder.name)
 
-    def index(self, projects: str, base: str = "/", pins: dict[str, str] | None = None) -> str:
+    def index(
+        self, projects: str, base: str = "/", pins: dict[str, str] | None = None, built: Mapping[str, str] = BUILT
+    ) -> str:
         """The root index of a site with these projects, where each pinned one has its docs built."""
         self.site.write("projects.toml", projects)
         self.site.build(base=base)
         for slug in pins or {}:
-            for page in ("", "settings/", "guide/"):
+            for page, heading in built.items():
                 text = re.sub(r"<!--.*?-->", "", PAGE).replace("{{ canonical }}", base)
-                self.site.write(f"_site/docs/{slug}/{page}index.html", text.replace("<h1>", '<h1 id="models">'))
+                text = re.sub(r"<h1>.*?</h1>", lambda _, heading=heading: heading, text, flags=re.DOTALL)
+                self.site.write(f"_site/docs/{slug}/{page}index.html", text)
         if pins:
             llms.write(self.site.out, build.load_projects(self.site.projects), base, pins)
         # The stand-in pages have no trusted build; their links and structure are what matters here.
@@ -105,6 +113,19 @@ class LlmsTest(unittest.TestCase):
                 self.assertTrue(index.endswith(f"## One v1.3.0\n\nDoes one thing.\n\n{hosted}"), index)
                 own = self.site.read("docs/one/llms.txt")
                 self.assertEqual(own, f"# One v1.3.0\n\n> Does one thing.\n\n## Guides\n\n{hosted}")
+
+    def test_a_built_page_that_no_guide_names_is_listed_by_its_heading(self) -> None:
+        heading = '<h1 id="ports">Ports <code>[a]</code>(b)<a class="headerlink" href="#ports">&para;</a></h1>'
+        index = self.index(ONE, pins={"one": "v1.3.0"}, built={**BUILT, "guide/ports/": heading})
+        entry = "- [First task](/docs/one/guide/)\n- [Ports \\[a\\]\\(b)](/docs/one/guide/ports/)\n"
+        self.assertIn(entry, index)
+        self.assertIn(entry, self.site.read("docs/one/llms.txt"))
+
+    def test_a_section_the_built_page_lacks_leaves_the_page_listed(self) -> None:
+        built = {**BUILT, "settings/": "<h1>Settings</h1>"}
+        index = self.index(ONE.replace('{ title = "Settings", path = "docs/settings.md" },', ""), pins={"one": "v1.3.0"}, built=built)
+        self.assertNotIn("#models", index)
+        self.assertIn("- [Settings](/docs/one/settings/)\n", index)
 
     def test_a_pin_needs_no_release_tag_of_its_own(self) -> None:
         index = self.index(ONE.replace('release_tag = "v1.2.3"', ""), pins={"one": "v1.3.0"})
@@ -172,6 +193,7 @@ class PublishedIndexTest(unittest.TestCase):
         self.assertTrue(outside)
         tags = {p["repository"]: p["release_tag"] for p in build.load_projects(ROOT / "projects.toml") if "release_tag" in p}
         released = tuple(f"https://raw.githubusercontent.com/{name}/refs/tags/{tag}/" for name, tag in tags.items())
+        released += tuple(f"https://github.com/{name}/tree/{tag}/docs" for name, tag in tags.items())
         for link in outside:
             self.assertTrue(link.startswith(released), link)
 

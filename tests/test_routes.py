@@ -86,6 +86,9 @@ class RoutesTest(test_release.ReleaseTest):
         for page in (name for name in files if name.endswith(".html")):
             self.assertEqual(self.docs_links(page), ["#", "#"], page)
         self.assertEqual(self.links("index.html", "main")[:2], HERO)
+        index = files["llms.txt"].decode()
+        self.assertIn("- [Finkydeck documentation](https://github.com/example/sample/tree/v0.3.0/docs)\n", index)
+        self.assertNotIn("Other documentation", index)
 
     def second_release(self) -> None:
         self.commit("Guides of 0.4.0")
@@ -128,7 +131,9 @@ class RoutesTest(test_release.ReleaseTest):
                 self.assertIn(f"- [Home]({base})\n- [Documentation]({base}docs/)", site)
                 self.assertIn(f"- [Start]({base}docs/finkydeck/)", pinned)
                 self.assertNotIn("Settings", pinned, "the hosted docs have no such page")
-                self.assertIn(f"- [Start]({raw}/index.md)\n- [Settings]({raw}/settings.md)", other)
+                fallback = "- [Other documentation](https://github.com/example/sample/tree/v0.3.0/docs)"
+                self.assertIn(f"{fallback}\n- [Start]({raw}/index.md)\n- [Settings]({raw}/settings.md)", other)
+                self.assertNotIn("/tree/", pinned)
                 self.assertEqual([name for name in files if name.endswith("/llms.txt")], ["docs/finkydeck/llms.txt"])
 
     def test_the_release_shown_is_the_one_of_the_docs(self) -> None:
@@ -137,6 +142,17 @@ class RoutesTest(test_release.ReleaseTest):
         entries = [("Finkydeck · v0.4.0", "/docs/finkydeck/"), ("Other · v0.3.0", "/docs/other/")]
         self.assertEqual(self.links("docs/index.html", "main"), entries)
         self.assertIn(("Guides for v0.4.0", "/docs/finkydeck/"), self.links("finkydeck/index.html", "main"))
+
+    def test_a_heading_that_the_pinned_release_lacks_is_not_linked(self) -> None:
+        self.commit("# Guides\n\n## Added later\n")
+        self.git("tag", "v0.4.0")
+        self.publish("v0.4.0")
+        project = {**self.project(pin="v0.3.0"), **self.fallback("v0.4.0"), "slug": "finkydeck", "name": "Finkydeck"}
+        project["guides"] = [{"title": "Added later", "path": "docs/index.md#added-later"}]
+        files = self.deploy("/", project)
+        for name in ("llms.txt", "docs/finkydeck/llms.txt"):
+            self.assertNotIn(b"#added-later", files[name], name)
+            self.assertIn(b"- [Finkydeck documentation](/docs/finkydeck/)", files[name], name)
 
     def test_removing_a_pin_removes_every_trace_of_its_route(self) -> None:
         for base in ("/", "/preview/"):
@@ -167,7 +183,8 @@ class RoutesTest(test_release.ReleaseTest):
 
     def test_the_sitemap_lists_docs_only_when_they_may_be_indexed(self) -> None:
         (self.repository / "docs" / "guide").mkdir()
-        self.commit("# Task\n", "docs/guide/task.md")
+        # A comment that quotes the tag keeps nothing out of search engines.
+        self.commit(f"# Task\n\n<!-- {build.NOINDEX} -->\n", "docs/guide/task.md")
         self.commit("# Guides\n\n[Task](guide/task.md)\n")
         self.git("tag", "--force", "v0.3.0")
         for base, noindex in (("/", False), ("/", True), ("/preview/", False)):
@@ -179,8 +196,12 @@ class RoutesTest(test_release.ReleaseTest):
                 docs = [f"{SITE}/docs/", f"{SITE}/docs/finkydeck/", f"{SITE}/docs/finkydeck/guide/task/"]
                 self.assertEqual([address for address in listed if "/docs/" in address], [] if hidden else docs)
                 self.assertEqual(bool(listed), not hidden)
-                for name in ("docs/index.html", "docs/finkydeck/index.html", "docs/finkydeck/guide/task/index.html"):
+                for name in ("docs/index.html", "docs/finkydeck/index.html"):
                     self.assertEqual(build.NOINDEX.encode() in files[name], hidden, name)
+                task = files["docs/finkydeck/guide/task/index.html"]
+                self.assertEqual(task.count(build.NOINDEX.encode()), 1 + hidden, "the comment, and the tag while hidden")
+                for name in ("llms.txt", "docs/finkydeck/llms.txt"):
+                    self.assertIn(f"- [Task]({base}docs/finkydeck/guide/task/)", files[name].decode(), name)
                 self.assertIn(b"https://github.com/example/sample/tree/v0.3.0", files["docs/finkydeck/index.html"])
 
 
