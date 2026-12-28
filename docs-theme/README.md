@@ -38,7 +38,8 @@ The sample docs are then at http://localhost:8000/preview/docs/finkydeck/.
 ## Stage the docs of a release
 
 A project is pinned by two keys in `projects.toml`: `docs_tag`, the release, and `docs_commit`, the full ID
-of its commit. The tag is what readers see and the commit is what is read; nothing compares the two yet.
+of its commit. The tag is what readers see and the commit is what is read; `scripts/check_release.py`
+compares the two.
 
 ```sh
 uv run python scripts/stage_docs.py
@@ -62,11 +63,32 @@ The renderer that runs must be the version `uv.lock` pins.
 
 To look at the staged docs, copy a `site` folder to `docs/<project>/` of a site built with the same `--base`.
 
-## Docs are not published yet
+## Promote the docs into the site
 
-The deploy calls neither `build_docs.py` nor `stage_docs.py`. The renderer writes inline scripts into
-each page, and `scripts/check_site.py` refuses them, so a site with docs in it does not pass the gate.
-Docs can be published once a check of those scripts and a content policy that names them exist.
+```sh
+uv run python scripts/build.py
+uv run python scripts/promote_docs.py
+```
+
+For every pinned project together, `promote_docs.py` checks the pin, stages the docs, puts them into a copy
+of the built site, checks the inline scripts of its pages, rewrites that copy's `llms.txt` files for
+`docs_tag` and runs `check_site.py` on it. Only then does the copy take the site's place;
+after a failure the site is as it was. The deploy runs it, and
+[the README](../README.md#when-a-release-or-its-repository-goes-away) says what to do when it fails there.
+
+A pin is accepted when its release is published, immutable and not a pre-release, its tag leads to
+`docs_commit`, no branch is named like the tag or `<tag>/docs`, and the commit holds `docs/index.md`. A
+`docs_fallback` of a pinned project must pass its check too. A new release, a draft or a dry run changes
+nothing: only an edited pin does.
+
+## The renderer's inline scripts
+
+The renderer writes inline scripts into each page, which the rest of the site does not allow. Promotion
+accepts them on a docs page only when they are, attribute for attribute and byte for byte, the ones in the
+same page of `trusted`, rendered with none of the project's text. A script a project writes in its Markdown
+is therefore refused. In the published page, the content policy names each accepted script by its SHA-256
+hash in place of `'unsafe-inline'`, so a browser runs no other. No project is pinned yet, so no docs are
+published.
 
 ## The overridden template
 
@@ -80,7 +102,7 @@ Docs can be published once a check of those scripts and a content policy that na
 
 The policy lets a page load from its own host only, so an image or a script that a project's Markdown
 names on another host does not load. It allows the scripts and styles the renderer writes into the page,
-and so also those a project writes there.
+and so also those a project writes there, until promotion narrows the scripts to the renderer's own.
 
 It uses `nav`, `config.site_name` and the values under `[project.extra]` in `zensical.toml`.
 
@@ -108,4 +130,5 @@ Then:
 - Pages are listed in the order of their file names.
 - Mermaid diagrams are off, because the renderer loads their script from another host. For the same
   reason `font` is `false`, and `repo_url` is not set: with it, pages ask GitHub's API for figures.
-- HTML and scripts written in a project's Markdown reach the page unchanged.
+- HTML in a project's Markdown reaches the page unchanged. Promotion refuses inline scripts, styles and
+  event handlers there.

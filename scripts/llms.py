@@ -5,6 +5,11 @@ Whoever puts docs into the built site calls write() again with a pin for each of
 release its docs were taken from. The project's guides then lead to its pages under docs/<project>/,
 and the project gets an index of its own there.
 
+Run as a script, it prints the addresses of the guides on GitHub at each project's docs_tag, which the
+indexes link once that project's docs are in the site:
+
+    python scripts/llms.py
+
 Names, tags and guides come from projects.toml. The format is the one of https://llmstxt.org/.
 """
 
@@ -24,6 +29,23 @@ def hosted_route(slug: str, path: str) -> str:
     return PurePosixPath("docs", slug, folder).as_posix() + "/"
 
 
+def tagged_address(project: dict, tag: str, path: str) -> str:
+    """A file of the project's repository as Markdown, as of the tag."""
+    # "refs/tags/" keeps a branch with the tag's name from answering.
+    return f"https://raw.githubusercontent.com/{project['repository']}/refs/tags/{tag}/{path}"
+
+
+def pinned_addresses(projects: list[dict]) -> list[str]:
+    """The guides at docs_tag that stay on GitHub: those outside docs/, which the hosted docs do not hold."""
+    return [
+        tagged_address(project, project["docs_tag"], guide["path"].partition("#")[0])
+        for project in projects
+        if "docs_tag" in project
+        for guide in project.get("guides", [])
+        if not guide["path"].startswith("docs/")
+    ]
+
+
 def guide_links(project: dict, tag: str, base: str, site: Path, hosted: bool) -> list[str]:
     """A link to each guide of the project as of the tag. Of the hosted docs, only pages that were built."""
     links = []
@@ -35,8 +57,7 @@ def guide_links(project: dict, tag: str, base: str, site: Path, hosted: bool) ->
                 continue
             address = base + route
         else:
-            # The file as Markdown. "refs/tags/" keeps a branch with the tag's name from answering.
-            address = f"https://raw.githubusercontent.com/{project['repository']}/refs/tags/{tag}/{path}"
+            address = tagged_address(project, tag, path)
         links.append(f"- [{guide['title']}]({address}{mark}{anchor})")
     return links
 
@@ -70,3 +91,11 @@ def write(site: Path, projects: list[dict], base: str, pins: Mapping[str, str] |
         if links:
             sections.append(join(f"## {title}", summary, "\n".join(links)).rstrip("\n"))
     (site / "llms.txt").write_text(join("# FinkyAgents", f"> {SUMMARY}", *sections), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    # The build imports this module, so only a run of it as a script imports the build.
+    from build import ROOT, load_projects
+
+    for address in pinned_addresses(load_projects(ROOT / "projects.toml")):
+        print(address)

@@ -27,8 +27,10 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `scripts/build.py` | The build. Output goes to `_site/`, which is not committed. |
 | `scripts/llms.py` | Writes `/llms.txt`, an index of the site and the released guides for agents. The build calls it. |
 | `docs-theme/` | The theme and the renderer's configuration for project docs. |
-| `scripts/build_docs.py` | Renders one project's docs into a built site. The deploy does not use it yet. |
-| `scripts/stage_docs.py` | Renders the docs of each pinned project from its release's commit into `_staging/`, outside the site. No deploy uses it. |
+| `scripts/build_docs.py` | Renders one project's docs into a built site. A preview tool: the deploy does not use it. |
+| `scripts/stage_docs.py` | Renders the docs of each pinned project from its release's commit into `_staging/`, outside the site. |
+| `scripts/check_release.py` | Checks each docs pin and `docs_fallback` against the project's release, signed out. CI runs it. |
+| `scripts/promote_docs.py` | Puts the docs of the pinned projects into the built site once all of them are verified. CI and the deploy run it; with no pin it does nothing. |
 | `scripts/check.sh` | The gate: lint, type check, tests, and a check of the built pages and their links. |
 
 ## Moving a project to a new release
@@ -51,35 +53,73 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
    The build refuses any other address. If the release has no such folder, remove the key; the page then
    has no docs link.
 4. Bring the project's `guides` in line with that release: `/llms.txt` links to each of them at
-   `release_tag`. Add the guides that are new in it, take out those that are gone, and keep the
+   `release_tag`, or at `docs_tag` while the project has a docs pin. Add the guides that are new in it, take out those that are gone, and keep the
    titles the files have there. A guide that is only on the default branch waits for its release.
 5. Read the project's page against the release: its requirements, steps, limits and quoted names, and its
    pictures in `src/assets/img/<slug>/` against the release's `docs/images/`. A picture drawn for the page,
    such as FinkyDeck's task page, is drawn again where the release has changed what it shows.
-6. Run `sh scripts/check.sh`, then open the card's link and the page's links in a private window to see
+6. Run `sh scripts/check.sh` and `uv run --locked python scripts/check_release.py`, then open the card's link and the page's links in a private window to see
    that they answer without signing in.
 7. Ask for each guide without signing in. Every line must start with `200`:
 
    ```sh
    python3 scripts/build.py
-   grep -o 'https://[^)#]*' _site/llms.txt | sort -u | while read -r url; do
+   { grep -o 'https://[^)#]*' _site/llms.txt; python3 scripts/llms.py; } | sort -u | while read -r url; do
      curl -sS -o /dev/null -w '%{http_code} %{url}\n' "$url"
    done
    ```
 
+   The build links the guides at `release_tag`. While a project has a docs pin, `scripts/llms.py` adds its
+   guides outside `docs/` at `docs_tag`, which the promoted indexes link.
+
 Once the text of the project's page is approved and `page = true`, the card links to that page;
-`/llms.txt` still links to the guides at `release_tag`. Until then the page is a draft: it asks not to
+`/llms.txt` still lists the guides. Until then the page is a draft: it asks not to
 be indexed, and no other page links to it.
 
 A project's `logo` is one image for the card and the page. It is added only once a release holds it.
+
+## When a release or its repository goes away
+
+The docs of a pinned project are built again at every deploy, from the release's commit on GitHub. The
+site keeps no copy of them. So when a project has a docs pin and its release, tag, commit or repository is
+gone, private, renamed or changed, its `docs_fallback` does not answer, or GitHub does not answer:
+
+- **What is deployed stays up**, docs included. A deploy replaces the site only after its build has passed.
+- **Every later deploy fails**, also one that only changes another page. `promote_docs` names the project
+  and what is wrong.
+
+If GitHub was only away, or answered 403 or 429 because of its hourly limit, run the failed deploy again.
+If only the `docs_fallback` is refused and the pin's release is still there, set `release_tag` and
+`docs_fallback` to a release that is there, or remove `docs_fallback`, and keep the pin. When you set
+`release_tag`, follow the steps in [Moving a project to a new release](#moving-a-project-to-a-new-release):
+the guide list goes with that tag, so it is reconciled and checked too. While the pin is there, the
+deployed `/llms.txt` still links the guides at `docs_tag`. Otherwise, in one pull request:
+
+1. Remove `docs_tag` and `docs_commit` from the project in `projects.toml`. Leave `docs_fallback`: the
+   project's page links to it.
+2. Run `uv run --locked python scripts/check_release.py`. If it refuses the `docs_fallback` too, set
+   `release_tag` and `docs_fallback` to a release that is still there, or remove `docs_fallback`; the page
+   then has no docs link. When you set `release_tag`, follow the steps in
+   [Moving a project to a new release](#moving-a-project-to-a-new-release), which bring the guide links in
+   line with that release and check them.
+3. Merge. The site is deployed again without that project's docs.
+
+To take back a docs version that was a mistake, revert the pull request that pinned it. The deploy then
+builds the docs of the release before it, which must still be there.
+
+A project without a pin cannot stop a deploy: the deploy asks nothing about its `docs_fallback`. CI does,
+so an address that stops answering fails the next pull request until the key is corrected or removed.
 
 ## Checks
 
 ```sh
 sh scripts/check.sh
+uv run --locked python scripts/check_release.py
 ```
 
-It needs [uv](https://docs.astral.sh/uv/), which installs the pinned `ruff`, `ty` and `zensical`.
+The second one asks GitHub, so it is not part of the first; CI runs both.
+
+They need [uv](https://docs.astral.sh/uv/), which installs the pinned `ruff`, `ty` and `zensical`.
 
 ## Licence
 

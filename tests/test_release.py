@@ -1,0 +1,357 @@
+import base64
+import hashlib
+import http.server
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import build  # noqa: E402
+import check_release  # noqa: E402
+import check_site  # noqa: E402
+import promote_docs  # noqa: E402
+import stage_docs  # noqa: E402
+
+PAGE = '<!DOCTYPE html>\n<html lang="en"><head><title>Page</title></head><body><h1>{}</h1></body></html>\n'
+RELEASE = "/repos/example/sample/releases/tags/"
+
+
+def contents(folder: Path) -> dict[str, bytes]:
+    return {path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+
+def render(name: str, config: str, docs: Path, target: Path) -> Path:
+    """A renderer without scripts, whose pages the site's own check accepts."""
+    target.mkdir(parents=True)
+    (target / "index.html").write_text(PAGE.format((docs / "index.md").read_text(encoding="utf-8").strip()), encoding="utf-8")
+    return target
+
+
+class ReleaseTest(unittest.TestCase):
+    """A project on this machine, with a server that answers as GitHub's API and pages do."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.work = Path(folder.name).resolve()
+        self.repository = self.work / "example" / "sample.git"
+        (self.repository / "docs").mkdir(parents=True)
+        self.git("init", "--quiet", "--initial-branch=main")
+        self.source = self.serve()
+        self.first = self.commit("Guides of 0.3.0")
+        self.git("tag", "v0.3.0")
+        self.publish("v0.3.0")
+        self.site = self.work / "built" / "_site"
+        self.site.mkdir(parents=True)
+        (self.site / "index.html").write_text(PAGE.format("Home"), encoding="utf-8")
+
+    def serve(self) -> check_release.Source:
+        answers: dict[str, tuple[int, str]] = {}
+        asked: list[tuple[str, str | None]] = []
+
+        class Server(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                asked.append((self.path, self.headers.get("Authorization")))
+                status, body = answers.get(self.path, (404, "{}"))
+                self.send_response(status)
+                if status == 301:
+                    self.send_header("Location", body)
+                self.end_headers()
+                self.wfile.write(body.encode())
+
+            log_message = mock.Mock()
+
+        self.answers, self.asked = answers, asked
+        server = http.server.HTTPServer(("127.0.0.1", 0), Server)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.shutdown)
+        self.address = f"http://127.0.0.1:{server.server_port}/"
+        return check_release.Source(git=f"{self.work}/", api=self.address, web=self.address)
+
+    def git(self, *command: str) -> str:
+        options = ("-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false")
+        run = subprocess.run(["git", *options, *command], cwd=self.repository, capture_output=True, text=True, check=True)
+        return run.stdout.strip()
+
+    def commit(self, text: str | None, name: str = "docs/index.md") -> str:
+        """Commit a file with the text, or without the file."""
+        path = self.repository / name
+        path.unlink() if text is None else path.write_text(text, encoding="utf-8")
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "--message", "Change")
+        return self.git("rev-parse", "HEAD")
+
+    def publish(self, tag: str, **state: object) -> None:
+        release = {"tag_name": tag, "draft": False, "prerelease": False, "immutable": True, **state}
+        self.answers[RELEASE + tag] = (200, json.dumps(release))
+        self.answers[f"/example/sample/tree/{tag}/docs"] = (200, "")
+
+    def fallback(self, tag: str = "v0.3.0") -> dict:
+        address = f"https://github.com/example/sample/tree/{tag}/docs"
+        return {"slug": "sample", "name": "Sample", "summary": "A sample.", "repository": "example/sample", "release_tag": tag, "docs_fallback": address}
+
+    def pin(self, tag: str = "v0.3.0", commit: str = "", slug: str = "sample") -> dict:
+        project = {"slug": slug, "name": "Sample", "summary": "A sample.", "repository": "example/sample"}
+        return {**project, "docs_tag": tag, "docs_commit": commit or self.first}
+
+    def refuse(self, message: str, *projects: dict) -> None:
+        for project in projects:
+            problems = check_release.check([project], self.source)
+            self.assertEqual(len(problems), 1, (message, project))
+            self.assertRegex(problems[0], f"(?s)^sample: .*{message}")
+
+    def promote(self, *projects: dict) -> list[str]:
+        with mock.patch.object(stage_docs, "render", render):
+            return promote_docs.promote([*projects], self.site, "/", "https://example.org", source=self.source)
+
+    def refuse_promotion(self, message: str, *projects: dict) -> None:
+        """The site, with the docs of an earlier promotion in it, is the same after the refusal."""
+        before = contents(self.work / "built")
+        with self.assertRaisesRegex(build.BuildError, f"(?s){message}"):
+            self.promote(*projects)
+        self.assertEqual(contents(self.work / "built"), before)
+
+
+class IdentityTest(ReleaseTest):
+    def test_both_kinds_of_tag_lead_to_their_commit(self) -> None:
+        self.assertEqual(check_release.check([self.pin(), self.fallback()], self.source), [])
+        second = self.commit("Guides of 0.4.0")
+        self.git("tag", "--annotate", "--message", "Release", "v0.4.0")
+        self.publish("v0.4.0")
+        self.assertEqual(check_release.check([self.pin("v0.4.0", second), self.fallback("v0.4.0")], self.source), [])
+        self.refuse("is on commit", self.pin("v0.4.0", self.git("rev-parse", "v0.4.0")))
+
+    def test_a_tag_that_is_gone_or_has_moved_is_refused(self) -> None:
+        second = self.commit("Later")
+        self.refuse(f"v0.3.0 is on commit {self.first}, not on docs_commit {second}", self.pin(commit=second))
+        self.git("tag", "--force", "v0.3.0")
+        self.refuse(f"v0.3.0 is on commit {second}, not on docs_commit {self.first}", self.pin())
+        self.git("tag", "--delete", "v0.3.0")
+        self.refuse("no tag v0.3.0", self.pin(), self.fallback())
+        # Git matches a pattern against the end of a ref's name, so these two are listed for the tag too.
+        self.git("update-ref", "refs/heads/refs/tags/v0.3.0", self.first)
+        self.refuse("no tag v0.3.0", self.pin(), self.fallback())
+        self.git("tag", "v0.3.0/docs")
+        self.refuse("no tag v0.3.0", self.pin(), self.fallback())
+
+    def test_only_a_published_immutable_release_is_accepted(self) -> None:
+        for state in ({"draft": True}, {"prerelease": True}, {"immutable": False}, {"immutable": None}, {"tag_name": "v0.2.0"}):
+            self.publish("v0.3.0", **state)
+            self.refuse(f"release v0.3.0 .*{next(iter(state))}", self.pin(), self.fallback())
+        for status, body, message in ((404, "{}", "answers 404"), (301, f"{RELEASE}v0.4.0", "answers 301"),
+                                      (403, "{}", "answers 403.*limit"), (200, "<html>", "not a release"), (200, "[]", "not a release")):
+            self.answers[f"{RELEASE}v0.3.0"] = (status, body)
+            self.refuse(message, self.pin(), self.fallback())
+
+    def test_a_branch_the_address_could_name_is_refused(self) -> None:
+        for branch in ("v0.3.0", "v0.3.0/docs"):
+            self.git("update-ref", f"refs/heads/{branch}", self.first)
+            self.refuse(f"branch {branch} ", self.pin(), self.fallback())
+            self.git("update-ref", "-d", f"refs/heads/{branch}")
+        self.git("branch", "v0.3.0-fixes")
+        self.assertEqual(check_release.check([self.pin(), self.fallback()], self.source), [])
+
+    def test_the_release_must_hold_its_docs(self) -> None:
+        commit = self.commit("Settings", "docs/settings.md")
+        commit = self.commit(None)
+        self.git("tag", "v0.4.0")
+        self.publish("v0.4.0")
+        self.refuse("no docs/index.md", self.pin("v0.4.0", commit))
+        self.assertEqual(check_release.check([self.fallback("v0.4.0")], self.source), [])
+        shutil.rmtree(self.repository / "docs")
+        for tag, text in (("v0.5.0", "a file"), ("v0.6.0", None)):
+            commit = self.commit(text, "docs")
+            self.git("tag", tag)
+            self.publish(tag)
+            self.refuse("no docs/index.md", self.pin(tag, commit))
+            self.refuse("no docs folder", self.fallback(tag))
+
+    def test_the_address_must_answer_by_itself(self) -> None:
+        for status in (204, 404, 301, 500):
+            self.answers["/example/sample/tree/v0.3.0/docs"] = (status, "/elsewhere")
+            self.refuse(f"tree/v0.3.0/docs answers {status}", self.fallback())
+        self.assertNotIn("/elsewhere", [path for path, _ in self.asked])
+
+    def test_a_source_that_is_away_or_has_moved_is_refused(self) -> None:
+        for source, message in (({"api": "http://127.0.0.1:1/"}, "cannot be reached"), ({"git": f"{self.work}/gone/"}, "git ls-remote")):
+            with mock.patch.object(self, "source", check_release.Source(**{**vars(self.source), **source})):
+                self.refuse(message, self.pin(), self.fallback())
+        self.answers["/example/sample.git/info/refs?service=git-upload-pack"] = (301, "/other/sample.git/info/refs?service=git-upload-pack")
+        self.source = check_release.Source(git=self.address, api=self.address, web=self.address)
+        self.refuse("git ls-remote", self.pin(), self.fallback())
+        self.assertFalse([path for path, _ in self.asked if path.startswith("/other")])
+
+    def test_nothing_is_asked_with_credentials(self) -> None:
+        (self.work / ".netrc").write_text("machine 127.0.0.1 login someone password secret\n", encoding="utf-8")
+        self.source = check_release.Source(git=self.address, api=self.address, web=self.address)
+        with mock.patch.dict(os.environ, {"HOME": str(self.work), "GITHUB_TOKEN": "secret", "GH_TOKEN": "secret"}):
+            self.refuse("git ls-remote", self.fallback())
+        self.assertGreater(len(self.asked), 1)
+        self.assertEqual({credentials for _, credentials in self.asked}, {None})
+
+
+class RenderedPromotionTest(ReleaseTest):
+    """Promotion with the locked renderer, whose pages carry inline scripts, into the real site."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        build.build(ROOT / "src", ROOT / "projects.toml", self.site, "/", "https://example.org")
+        (self.repository / "docs" / "guide").mkdir()
+        self.commit("# Task\n\nThe first task.\n", "docs/guide/task.md")
+
+    def release(self, text: str) -> dict:
+        commit = self.commit(text)
+        self.git("tag", "--force", "v0.3.0")
+        return self.pin(commit=commit, slug="finkydeck")
+
+    def publish_docs(self, project: dict) -> list[str]:
+        return promote_docs.promote([project], self.site, "/", "https://example.org", source=self.source)
+
+    def test_the_renderer_s_scripts_are_published_and_named_by_their_page_s_policy(self) -> None:
+        self.assertEqual(self.publish_docs(self.release("# Guides\n\n[Task](guide/task.md)\n")), ["finkydeck"])
+        docs = self.site / "docs" / "finkydeck"
+        for name in ("index.html", "guide/task/index.html", "404.html"):
+            page = (docs / name).read_text(encoding="utf-8")
+            scripts = re.findall(r"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", page, re.DOTALL)
+            self.assertTrue(scripts, name)
+            hashes = {f"'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'" for script in scripts}
+            found = re.search(r"script-src ([^;]*);", page)
+            self.assertEqual(set(found[1].split()) if found else set(), {"'self'", *hashes}, name)
+        problems = check_site.check(self.site, "/")
+        self.assertTrue(problems, "the site's own check still refuses an inline script")
+        self.assertEqual([p for p in problems if not re.fullmatch(r"docs/finkydeck/.*: inline script", p)], [])
+
+    def test_a_script_of_the_project_s_own_is_refused(self) -> None:
+        self.publish_docs(self.release("# Guides\n"))
+        before = contents(self.work / "built")
+        for script in ("<script>run()</script>", '<script id="__config" type="application/json">{}</script>'):
+            with self.assertRaisesRegex(build.BuildError, "docs/finkydeck/index.html: .*not the renderer's"):
+                self.publish_docs(self.release(f"# Guides\n\n{script}\n"))
+            self.assertEqual(contents(self.work / "built"), before)
+
+
+class PromotionTest(ReleaseTest):
+    def test_verified_docs_join_the_site_and_replace_those_before_them(self) -> None:
+        self.assertEqual(self.promote(self.fallback()), [])
+        self.assertEqual(set(contents(self.site)), {"index.html"})
+        self.assertEqual(self.promote(self.pin()), ["sample"])
+        (self.site / "docs/sample/old.html").write_text(PAGE.format("Old"), encoding="utf-8")
+        self.promote(self.pin())
+        built = contents(self.work / "built")
+        self.assertEqual(set(built), {"_site/index.html", "_site/llms.txt", "_site/docs/sample/index.html", "_site/docs/sample/llms.txt"})
+        self.assertEqual(built["_site/docs/sample/index.html"], PAGE.format("Guides of 0.3.0").encode())
+
+    def test_the_indexes_follow_the_release_of_the_docs(self) -> None:
+        guides = [{"title": "Start", "path": "docs/index.md"}, {"title": "Security", "path": "SECURITY.md"}]
+        self.promote({**self.pin(), "release_tag": "v0.4.0", "guides": guides})
+        root = (self.site / "llms.txt").read_text(encoding="utf-8")
+        own = (self.site / "docs/sample/llms.txt").read_text(encoding="utf-8")
+        for index in (root, own):
+            self.assertIn("# Sample v0.3.0\n", index)
+            self.assertIn("- [Start](/docs/sample/)", index)
+            self.assertIn("/example/sample/refs/tags/v0.3.0/SECURITY.md", index)
+            self.assertNotIn("v0.4.0", index)
+
+    def test_a_pin_with_a_fallback_that_does_not_answer_changes_nothing(self) -> None:
+        project = {**self.pin(), **self.fallback()}
+        self.promote(project)
+        self.answers["/example/sample/tree/v0.3.0/docs"] = (404, "")
+        self.refuse_promotion("^sample: docs_fallback: .*answers 404", project)
+
+    def test_a_site_under_the_published_folder_takes_the_docs(self) -> None:
+        self.site = self.site / "preview"
+        self.site.mkdir()
+        (self.site / "index.html").write_text(PAGE.format("Home"), encoding="utf-8")
+        with mock.patch.object(stage_docs, "ROOT", self.work / "built"):
+            self.assertEqual(self.promote(self.pin()), ["sample"])
+        self.assertIn("_site/preview/docs/sample/index.html", contents(self.work / "built"))
+        self.assertNotIn("_site/docs/sample/index.html", contents(self.work / "built"))
+
+    def test_a_failure_leaves_the_site_as_it_was(self) -> None:
+        self.promote(self.pin())
+        second = self.commit("Guides of 0.4.0")
+        self.git("tag", "v0.4.0")
+        self.refuse_promotion("^second: .*answers 404", self.pin(), self.pin("v0.4.0", second, "second"))
+        self.publish("v0.4.0")
+        self.refuse_promotion("^sample: .*is on commit", self.pin("v0.4.0"))
+        good = self.pin("v0.4.0", second)
+        with mock.patch(f"{__name__}.render", side_effect=build.BuildError("does not build")):
+            self.refuse_promotion("^sample: does not build", good)
+        with mock.patch(f"{__name__}.render", side_effect=lambda *call: call[-1].mkdir(parents=True)):
+            self.refuse_promotion("^sample: .*no index.html", good)
+        with mock.patch(f"{__name__}.PAGE", PAGE.replace("<h1>", '<a href="gone/">Gone</a><h1>')):
+            self.refuse_promotion("docs/sample/index.html: .*gone/", good)
+        rename = Path.rename
+        with mock.patch.object(Path, "rename", lambda path, to: self.fail_once(path) or rename(path, to)), self.assertRaises(OSError):
+            self.promote(good)
+        self.assertIn(b"0.3.0", contents(self.work / "built")["_site/docs/sample/index.html"])
+        self.site = self.work / "nothing"
+        with self.assertRaisesRegex(build.BuildError, "no built site"):
+            self.promote(good)
+
+    def fail_once(self, path: Path) -> None:
+        if path.name == "site":
+            raise OSError("the disk is full")
+
+    def test_only_a_published_release_and_an_edited_pin_change_the_docs(self) -> None:
+        self.promote(self.pin())
+        first = contents(self.site)
+        second = self.commit("Guides of 0.4.0")
+        candidate = self.pin("v0.4.0", second)
+        steps = (
+            ("answers 404", lambda: None),
+            ("answers 404", lambda: (self.git("tag", "v0.4.0-dry-run.1"), self.publish("v0.4.0-dry-run.1", prerelease=True))),
+            ("draft", lambda: self.publish("v0.4.0", draft=True)),
+            ("prerelease", lambda: (self.git("tag", "v0.4.0"), self.publish("v0.4.0", prerelease=True))),
+            ("immutable", lambda: self.publish("v0.4.0", immutable=False)),
+        )
+        for message, step in steps:
+            step()
+            self.refuse_promotion(message, candidate)
+            self.promote(self.pin())
+            self.assertEqual(contents(self.site), first)
+        self.publish("v0.4.0")
+        self.refuse_promotion("is on commit", self.pin("v0.4.0", self.commit("Guides of 0.5.0")))
+        self.promote(self.pin())
+        self.assertEqual(contents(self.site), first)
+        self.promote(candidate)
+        self.assertIn(b"Guides of 0.4.0", contents(self.site)["docs/sample/index.html"])
+        self.promote(self.pin())
+        self.assertEqual(contents(self.site), first)
+
+    def test_a_site_without_the_pin_is_built_while_the_source_is_away(self) -> None:
+        self.promote(self.pin())
+        self.repository.rename(self.work / "gone")
+        self.refuse_promotion("^sample: .*git ls-remote", self.pin())
+        self.answers.clear()
+        self.refuse_promotion("^sample: .*answers 404", self.pin())
+        self.refuse("answers 404", self.fallback())
+        self.asked.clear()
+        project = self.fallback()
+        shutil.rmtree(self.site / "docs")
+        self.assertEqual(self.promote(project), [])
+        self.assertEqual((set(contents(self.site)), self.asked), ({"index.html", "llms.txt"}, []))
+
+    def test_the_deploy_promotes_before_it_uploads(self) -> None:
+        workflow = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
+        steps = ["scripts/build.py --noindex", "scripts/promote_docs.py --noindex", "actions/upload-pages-artifact", "needs: build", "actions/deploy-pages"]
+        self.assertEqual(sorted(steps, key=workflow.index), steps)
+        self.assertNotIn("continue-on-error", workflow)
+
+    def test_recovery_that_moves_the_release_tag_checks_the_guides(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        recovery = readme.split("## When a release or its repository goes away\n")[1].split("\n## ")[0]
+        update = "[Moving a project to a new release](#moving-a-project-to-a-new-release)"
+        steps = [text for text in re.split(r"\n(?=\n|\d\. )", recovery) if "set `release_tag`" in " ".join(text.split())]
+        self.assertEqual([update in " ".join(step.split()) for step in steps], [True, True])

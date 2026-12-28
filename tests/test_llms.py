@@ -1,6 +1,10 @@
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -168,6 +172,42 @@ class PublishedIndexTest(unittest.TestCase):
         released = tuple(f"https://raw.githubusercontent.com/{name}/refs/tags/{tag}/" for name, tag in tags.items())
         for link in outside:
             self.assertTrue(link.startswith(released), link)
+
+
+class GuideCheckTest(unittest.TestCase):
+    """The commands the README gives for asking each guide, run on a copy of the site with a stand-in curl."""
+
+    def asked(self, pin: str) -> list[str]:
+        """What the commands print when FinkyDeck has this pin in projects.toml and every address answers 200."""
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            for name in ("scripts", "src"):
+                shutil.copytree(ROOT / name, work / name, ignore=shutil.ignore_patterns("__pycache__"))
+            projects = re.sub(r"(?m)^docs_(tag|commit) =.*\n", "", (ROOT / "projects.toml").read_text(encoding="utf-8"))
+            projects = projects.replace('slug = "finkydeck"\n', f'slug = "finkydeck"\n{pin}')
+            (work / "projects.toml").write_text(projects, encoding="utf-8")
+            (work / "bin").mkdir()
+            (work / "bin" / "curl").write_text('#!/bin/sh\nfor url; do :; done\necho "200 $url"\n', encoding="utf-8")
+            (work / "bin" / "curl").chmod(0o755)
+            (work / "bin" / "python3").symlink_to(sys.executable)
+            readme = (ROOT / "README.md").read_text(encoding="utf-8")
+            step = readme.split("Ask for each guide without signing in.")[1]
+            commands = textwrap.dedent(step.split("```sh\n")[1].split("```")[0])
+            env = {**os.environ, "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+            run = subprocess.run(["sh", "-eu", "-c", commands], cwd=work, env=env, capture_output=True, text=True, check=True)
+        lines = run.stdout.splitlines()
+        return [line.removeprefix("200 ") for line in lines if not line.startswith("build: ")]
+
+    def test_a_pin_adds_the_guides_at_its_release_to_those_at_the_release_tag(self) -> None:
+        project = next(p for p in build.load_projects(ROOT / "projects.toml") if p["slug"] == "finkydeck")
+        raw = f"https://raw.githubusercontent.com/{project['repository']}/refs/tags"
+        unpinned = self.asked("")
+        self.assertIn(f"{raw}/{project['release_tag']}/SECURITY.md", unpinned)
+        pinned = self.asked(f'docs_tag = "v9.9.9"\ndocs_commit = "{"a" * 40}"\n')
+        # The guides under docs/ are pages of the hosted docs, so no index links their files at docs_tag.
+        outside = {guide["path"].partition("#")[0] for guide in project["guides"] if not guide["path"].startswith("docs/")}
+        self.assertEqual(sorted(set(pinned) - set(unpinned)), sorted(f"{raw}/v9.9.9/{path}" for path in outside))
+        self.assertLessEqual(set(unpinned), set(pinned))
 
 
 if __name__ == "__main__":

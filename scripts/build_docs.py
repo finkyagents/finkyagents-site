@@ -4,8 +4,8 @@
                                  [--base /name/ --site-url URL] [--noindex]
 
 The folder holds Markdown and raster images, with an index.md. The pages go to docs/<project>/ of the
-site; --base, --site-url and --noindex must be the ones the site itself was built with. The pages carry
-the renderer's inline scripts, which check_site.py refuses: the published site does not include them.
+site; --base, --site-url and --noindex must be the ones the site itself was built with. This is a preview:
+the pages may run any inline script, so check_site.py refuses them. promote_docs.py publishes docs.
 """
 
 from __future__ import annotations

@@ -1,0 +1,164 @@
+"""Check that the releases projects.toml names are what they were when the entry was written.
+
+    python scripts/check_release.py
+
+For a docs pin and for a docs_fallback alike: the release is published, immutable and not a pre-release,
+its tag exists, and no branch has a name that the address of the docs folder could mean instead. Then
+
+    docs_tag, docs_commit   the tag leads to that commit, and the commit holds docs/index.md
+    docs_fallback           the tag's commit holds a docs folder, and the address itself answers
+
+Everything is asked signed out, as a visitor would. A redirect is refused: it means that the repository
+was renamed or moved, and the entry no longer names it.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+from build import ROOT, BuildError, load_projects
+from stage_docs import git
+
+# What GitHub's API says of a release whose tag and files can no longer change.
+STATE = {"draft": False, "prerelease": False, "immutable": True}
+
+
+@dataclass(frozen=True)
+class Source:
+    """The addresses a project is read from."""
+
+    git: str = "https://github.com/"
+    api: str = "https://api.github.com/"
+    web: str = "https://github.com/"
+
+
+GITHUB = Source()
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Follows nothing, so that a redirect is an answer like any other that is not 200."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl) -> None:
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+def read(url: str) -> bytes:
+    """What the address answers with 200, asked without credentials."""
+    request = urllib.request.Request(url, headers={"User-Agent": "release-check"})  # noqa: S310  the addresses of a Source
+    try:
+        with OPENER.open(request, timeout=30) as response:
+            # Another 2xx answer, such as 204, gives a visitor no page.
+            if response.status != 200:
+                raise BuildError(f"{url} answers {response.status}, not 200")
+            return response.read()
+    except urllib.error.HTTPError as error:
+        error.close()
+        hint = "; signed-out requests have an hourly limit, so try again later" if error.code in (403, 429) else ""
+        raise BuildError(f"{url} answers {error.code}, not 200{hint}") from error
+    except (OSError, http.client.HTTPException) as error:
+        raise BuildError(f"{url} cannot be reached: {error}") from error
+
+
+def check_published(repository: str, tag: str, source: Source) -> None:
+    """Refuse a tag without a release, a draft, a pre-release and a release that can still change."""
+    url = f"{source.api}repos/{repository}/releases/tags/{tag}"
+    try:
+        release = json.loads(read(url))
+    except ValueError as error:
+        raise BuildError(f"{url} is not a release") from error
+    if not isinstance(release, dict):
+        raise BuildError(f"{url} is not a release")
+    for key, wanted in {"tag_name": tag, **STATE}.items():
+        if release.get(key) != wanted:
+            raise BuildError(f"release {tag} has {key} {release.get(key)!r}, not {wanted!r}")
+
+
+def tag_commit(repository: str, tag: str, folder: Path, source: Source) -> str:
+    """The commit the tag leads to, once nothing else can be meant by the tag's name in an address."""
+    name, peeled = f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"
+    branches = [f"refs/heads/{tag}", f"refs/heads/{tag}/docs"]
+    listed = git(folder, "ls-remote", f"{source.git}{repository}.git", name, peeled, *branches).decode("utf-8", "replace")
+    # Git lists every ref that ends in one of the names, so only the whole name counts.
+    refs = {ref: commit for commit, ref in (line.split("\t", 1) for line in listed.splitlines())}
+    if name not in refs:
+        raise BuildError(f"the repository has no tag {tag}")
+    if taken := [branch.removeprefix("refs/heads/") for branch in branches if branch in refs]:
+        raise BuildError(f"the repository has a branch {taken[0]} beside the tag {tag}, so an address may lead to either")
+    # An annotated tag is an object of its own; the peeled name is the commit it was put on.
+    return refs.get(peeled, refs[name])
+
+
+def released_commit(repository: str, tag: str, folder: Path, source: Source) -> str:
+    check_published(repository, tag, source)
+    return tag_commit(repository, tag, folder, source)
+
+
+def mode(repository: str, commit: str, path: str, folder: Path, source: Source) -> str:
+    """The mode Git keeps for the path in that commit, or nothing when the commit has no such path."""
+    git(folder, "init", "--quiet", "--bare")
+    git(folder, "fetch", "--quiet", "--no-tags", "--depth", "1", f"{source.git}{repository}.git", commit)
+    return git(folder, "ls-tree", commit, "--", path).decode("utf-8", "replace").partition(" ")[0]
+
+
+def check_pin(project: dict, source: Source = GITHUB) -> None:
+    """Refuse a pin whose tag is not a release, or does not lead to the pinned commit."""
+    repository, tag, commit = project["repository"], project["docs_tag"], project["docs_commit"]
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        if (found := released_commit(repository, tag, folder, source)) != commit:
+            raise BuildError(f"{tag} is on commit {found}, not on docs_commit {commit}")
+        if mode(repository, commit, "docs/index.md", folder, source) not in ("100644", "100755"):
+            raise BuildError(f"{tag} has no docs/index.md, the page the docs start on")
+
+
+def check_fallback(project: dict, source: Source = GITHUB) -> None:
+    """Refuse a docs_fallback that does not lead a visitor to the docs folder of the release."""
+    repository, tag = project["repository"], project["release_tag"]
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        commit = released_commit(repository, tag, folder, source)
+        if mode(repository, commit, "docs", folder, source) != "040000":
+            raise BuildError(f"{tag} has no docs folder")
+    # load_projects refuses a docs_fallback that is any other address.
+    read(f"{source.web}{repository}/tree/{tag}/docs")
+
+
+def check(projects: list[dict], source: Source = GITHUB) -> list[str]:
+    """What is wrong with the pins and the fallbacks, each with the project's slug and the key."""
+    problems = []
+    for project in projects:
+        for key, verify in (("docs_commit", check_pin), ("docs_fallback", check_fallback)):
+            try:
+                if key in project:
+                    verify(project, source)
+            except BuildError as error:
+                problems.append(f"{project['slug']}: {key}: {error}")
+    return problems
+
+
+def main() -> int:
+    try:
+        projects = load_projects(ROOT / "projects.toml")
+    except BuildError as error:
+        print(f"check_release: {error}", file=sys.stderr)
+        return 1
+    problems = check(projects)
+    for problem in problems:
+        print(f"check_release: {problem}", file=sys.stderr)
+    if not problems:
+        print("check_release: every docs pin and docs_fallback leads to its release")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
