@@ -33,8 +33,9 @@ ATTRIBUTE = re.compile(r"""([^ \t\n\f\r/>=]+)([ \t\n\f\r]*=[ \t\n\f\r]*)?("[^"]*
 # The attributes that hold an address, by their whole names: a data-src is the page's own data.
 ADDRESS_ATTRIBUTES = {"href", "xlink:href", "src", "srcset", "poster"}
 # One image of a srcset: its address, then its descriptor. An address ends at white space, so it may
-# hold commas; only a comma at its end separates it from the next one.
-CANDIDATE = re.compile(r"([^\s,](?:\S*[^\s,])?)([^,]*)")
+# hold commas; only a comma at its end separates it from the next one. Only HTML's own white space ends
+# it, and a comma in the parentheses of a descriptor does not separate anything.
+CANDIDATE = re.compile(r"([^ \t\n\f\r,](?:[^ \t\n\f\r]*[^ \t\n\f\r,])?)((?:[^,(]|\([^)]*\)?)*)")
 # A published release is tagged with a plain version. Anything else, such as a branch name or a
 # pre-release, would send readers to something that was never released.
 RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+", re.ASCII)
