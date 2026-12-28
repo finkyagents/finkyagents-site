@@ -53,7 +53,7 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
    The build refuses any other address. If the release has no such folder, remove the key; the page then
    has no docs link.
 4. Bring the project's `guides` in line with that release: `/llms.txt` links to each of them at
-   `release_tag`. Add the guides that are new in it, take out those that are gone, and keep the
+   `release_tag`, or at `docs_tag` while the project has a docs pin. Add the guides that are new in it, take out those that are gone, and keep the
    titles the files have there. A guide that is only on the default branch waits for its release.
 5. Read the project's page against the release: its requirements, steps, limits and quoted names, and its
    pictures in `src/assets/img/<slug>/` against the release's `docs/images/`. A picture drawn for the page,
@@ -70,7 +70,7 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
    ```
 
 Once the text of the project's page is approved and `page = true`, the card links to that page;
-`/llms.txt` still links to the guides at `release_tag`. Until then the page is a draft: it asks not to
+`/llms.txt` still lists the guides. Until then the page is a draft: it asks not to
 be indexed, and no other page links to it.
 
 A project's `logo` is one image for the card and the page. It is added only once a release holds it.
@@ -89,8 +89,8 @@ If GitHub was only away, or answered 403 or 429 because of its hourly limit, run
 If only the `docs_fallback` is refused and the pin's release is still there, set `release_tag` and
 `docs_fallback` to a release that is there, or remove `docs_fallback`, and keep the pin. When you set
 `release_tag`, follow the steps in [Moving a project to a new release](#moving-a-project-to-a-new-release):
-`/llms.txt` links the guides at that tag, so they are reconciled and checked too. Otherwise, in one
-pull request:
+the guide list goes with that tag, so it is reconciled and checked too. While the pin is there, the
+deployed `/llms.txt` still links the guides at `docs_tag`. Otherwise, in one pull request:
 
 1. Remove `docs_tag` and `docs_commit` from the project in `projects.toml`. Leave `docs_fallback`: the
    project's page links to it.

@@ -7,7 +7,8 @@ Give it the --base, --site-url and --noindex the site was built with. The steps,
     1. check_release.py's checks of the pinned project: a published, immutable release whose tag is on the
        commit, and its docs_fallback if it has one
     2. stage_docs.py renders that commit into a folder of its own
-    3. the docs are put into a copy of the site, and check_site.py checks that copy as a whole
+    3. the docs are put into a copy of the site, llms.py rewrites its indexes for the release of the docs,
+       and check_site.py checks that copy as a whole
     4. the copy takes the site's place
 
 A failure at any step leaves the site as it was. With no pin the site is left alone and nothing is asked
@@ -23,13 +24,14 @@ import tempfile
 from pathlib import Path
 
 import check_site
+import llms
 from build import ROOT, BuildError, load_projects
 from check_release import GITHUB, Source, check
 from stage_docs import stage
 
 
 def candidate(site: Path, staging: Path, slugs: list[str], copy: Path) -> Path:
-    """A copy of the site with the staged docs in it."""
+    """A copy of the site with the staged docs in it. Its indexes are still the ones of the site."""
     shutil.copytree(site, copy)
     for slug in slugs:
         if not (staging / slug / "site" / "index.html").is_file():
@@ -65,6 +67,7 @@ def promote(projects: list[dict], site: Path, base: str, site_url: str, noindex:
         work = Path(folder)
         stage(pinned, Path(staging), base, site_url, noindex, source.git)
         new = candidate(site, Path(staging), slugs, work / "site")
+        llms.write(new, projects, base, {project["slug"]: project["docs_tag"] for project in pinned})
         if problems := check_site.check(new, base):
             raise BuildError("the site does not pass its check with the docs in it:\n" + "\n".join(problems))
         swap(site, new, work / "old")

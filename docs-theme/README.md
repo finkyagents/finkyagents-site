@@ -71,7 +71,7 @@ uv run python scripts/promote_docs.py
 ```
 
 For every pinned project together, `promote_docs.py` checks the pin, stages the docs, puts them into a copy
-of the built site and runs `check_site.py` on that copy. Only then does the copy take the site's place;
+of the built site, rewrites that copy's `llms.txt` files for `docs_tag` and runs `check_site.py` on it. Only then does the copy take the site's place;
 after a failure the site is as it was. The deploy runs it, and
 [the README](../README.md#when-a-release-or-its-repository-goes-away) says what to do when it fails there.
 
