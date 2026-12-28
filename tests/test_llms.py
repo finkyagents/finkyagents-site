@@ -121,6 +121,13 @@ class LlmsTest(unittest.TestCase):
         self.assertIn(entry, index)
         self.assertIn(entry, self.site.read("docs/one/llms.txt"))
 
+    def test_a_heading_with_angle_brackets_or_an_entity_stays_literal_text(self) -> None:
+        heading = "<h1>Set &lt;project&gt; at &lt;https://x.test&gt; &amp; keep &amp;lt;</h1>"
+        index = self.index(ONE, pins={"one": "v1.3.0"}, built={**BUILT, "guide/ports/": heading})
+        entry = "- [Set &lt;project&gt; at &lt;https://x.test&gt; & keep &amp;lt;](/docs/one/guide/ports/)\n"
+        self.assertIn(entry, index)
+        self.assertIn(entry, self.site.read("docs/one/llms.txt"))
+
     def test_a_section_the_built_page_lacks_leaves_the_page_listed(self) -> None:
         built = {**BUILT, "settings/": "<h1>Settings</h1>"}
         index = self.index(ONE.replace('{ title = "Settings", path = "docs/settings.md" },', ""), pins={"one": "v1.3.0"}, built=built)
