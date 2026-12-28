@@ -38,7 +38,8 @@ The sample docs are then at http://localhost:8000/preview/docs/finkydeck/.
 ## Stage the docs of a release
 
 A project is pinned by two keys in `projects.toml`: `docs_tag`, the release, and `docs_commit`, the full ID
-of its commit. The tag is what readers see and the commit is what is read; nothing compares the two yet.
+of its commit. The tag is what readers see and the commit is what is read; `scripts/check_release.py`
+compares the two.
 
 ```sh
 uv run python scripts/stage_docs.py
@@ -94,10 +95,26 @@ base-uri 'self'; form-action 'none'; object-src 'none'
 The script hashes are those of the trusted page, never of the page itself. The style hash is `STYLE` in
 `check_docs.py`: the one rule the renderer's search box inserts. An image on another host does not load.
 
-## Docs are not published yet
+## Promote the docs into the site
 
-The deploy calls neither `build_docs.py` nor `stage_docs.py`, and no project is pinned. Without
-`--staging`, `scripts/check_site.py` refuses a site that holds docs, and with it, it refuses anything
+```sh
+uv run python scripts/build.py
+uv run python scripts/promote_docs.py
+```
+
+For every pinned project together, `promote_docs.py` checks the pin, stages the docs, which holds them to
+the check above, puts them into a copy of the built site, rewrites that copy's `llms.txt` files for
+`docs_tag` and runs `check_site.py` on it, which compares the docs with their trusted build once more. Only
+then does the copy take the site's place;
+after a failure the site is as it was. The deploy runs it, and
+[the README](../README.md#when-a-release-or-its-repository-goes-away) says what to do when it fails there.
+
+A pin is accepted when its release is published, immutable and not a pre-release, its tag leads to
+`docs_commit`, no branch is named like the tag or `<tag>/docs`, and the commit holds `docs/index.md`. A
+`docs_fallback` of a pinned project must pass its check too. A new release, a draft or a dry run changes
+nothing: only an edited pin does. No project is pinned yet, so no docs are published.
+
+Without `--staging`, `scripts/check_site.py` refuses a site that holds docs, and with it, it refuses anything
 under `docs/` but the folders of projects that have a trusted build there.
 
 ## The overridden template

@@ -5,7 +5,8 @@
 
 The folder holds Markdown and raster images, with an index.md. The pages go to docs/<project>/ of the
 site; --base, --site-url and --noindex must be the ones the site itself was built with. Docs that add
-anything that runs to what the renderer writes are refused, and the site stays as it was.
+anything that runs to what the renderer writes are refused, and the site stays as it was. This is a preview:
+promote_docs.py publishes docs.
 """
 
 from __future__ import annotations

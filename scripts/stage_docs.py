@@ -8,7 +8,9 @@ nothing is checked out, and no file of the project is run or read as configurati
     <out>/<project>/site     its docs, as they would be served at docs/<project>/ of the site
     <out>/<project>/trusted  the same pages with none of its text and files: what the renderer writes itself
 
-Docs that add anything that runs to their trusted pages are refused. A failure leaves no staging folder. No deploy uses this script, and no copy of the source is kept.
+Docs that add anything that runs to their trusted pages are refused. A failure leaves no staging folder, and no
+copy of the source is kept. promote_docs.py stages the docs the same way, in a folder of its own, before it puts
+them into a site.
 """
 
 from __future__ import annotations
@@ -47,7 +49,8 @@ FRONT_MATTER = re.compile(rb"---[ \t]*\r?\n")
 def git(folder: Path, *command: str) -> bytes:
     """Run Git without the settings and credentials of whoever builds; HOME counts, for its .netrc."""
     env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(folder), "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
-    run = subprocess.run(["git", *command], cwd=folder, env=env, capture_output=True)  # noqa: S603, S607  no shell, checked arguments
+    # A redirect means that the repository was renamed or moved: it is no longer the one that was reviewed.
+    run = subprocess.run(["git", "-c", "http.followRedirects=false", *command], cwd=folder, env=env, capture_output=True)  # noqa: S603, S607  no shell, checked arguments
     if run.returncode:
         raise BuildError(f"git {command[0]} failed:\n{run.stderr.decode('utf-8', 'replace')}")
     return run.stdout

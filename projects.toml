@@ -12,7 +12,8 @@
 #   docs_fallback  the repository's docs folder at release_tag, opened signed out first; optional
 #   docs_tag    the release the hosted docs are taken from, and
 #   docs_commit the full ID of that release's commit, the only one the docs are read from; both or neither.
-#               scripts/stage_docs.py renders them into a staging folder; the site does not hold them yet
+#               scripts/check_release.py checks them against the release, and the README says how to take
+#               them out again. The site cannot hold docs yet
 #   logo        a released, square image of this site, shown beside the name on the card and page; optional
 #   guides      Markdown files of the repository as of release_tag, for /llms.txt: each has the title the
 #               file or its section has there, and a path, with #heading for a section. List only what
@@ -24,15 +25,23 @@ name = "FinkyDeck"
 status = "preview"
 summary = "FinkyDeck runs coding agents from a GitHub Project board, inside VS Code."
 repository = "finkyagents/finkydeck-vscode"
-release_tag = "v0.3.0"
-docs_fallback = "https://github.com/finkyagents/finkydeck-vscode/tree/v0.3.0/docs"
+release_tag = "v0.4.0"
+docs_fallback = "https://github.com/finkyagents/finkydeck-vscode/tree/v0.4.0/docs"
+logo = "/assets/img/finkydeck/finkydeck-mark.svg"
+page = true
 guides = [
-  { title = "Get started", path = "vscode/README.md#get-started" },
+  { title = "Get started", path = "docs/getting-started.md" },
+  { title = "Set up with an agent's help", path = "docs/getting-started/agent-assisted-setup.md" },
+  { title = "Your first development task", path = "docs/first-task.md" },
+  { title = "The board", path = "docs/board.md" },
+  { title = "Workflows", path = "docs/workflows.md" },
   { title = "Public code, private issues", path = "docs/public-private.md" },
+  { title = "What FinkyDeck sends where", path = "docs/privacy.md" },
   { title = "Settings", path = "docs/settings.md" },
   { title = "Workflows, models and effort", path = "docs/settings.md#workflows-models-and-effort" },
+  { title = "Which model and effort runs", path = "docs/settings.md#which-model-and-effort-runs" },
   { title = "Skills from outside the repository", path = "docs/settings.md#skills-from-outside-the-repository" },
-  { title = "Workflows", path = "docs/workflows.md" },
+  { title = "The deck's API", path = "docs/api.md" },
   { title = "Troubleshooting", path = "vscode/README.md#troubleshooting" },
   { title = "Security policy", path = "SECURITY.md" },
 ]

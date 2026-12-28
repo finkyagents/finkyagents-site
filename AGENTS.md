@@ -13,8 +13,9 @@ Run `sh scripts/check.sh` before every commit; it must exit 0. It runs:
 - a build of the site at the root and under a path, each checked by `scripts/check_site.py` for
   HTML structure and for links that lead nowhere.
 
-`sh scripts/check.sh lint`, `test` or `site` runs one part. CI runs all of it, and
-`scripts/lint-commits.sh` on the pull request's commits.
+`sh scripts/check.sh lint`, `test` or `site` runs one part. CI runs all of it,
+`scripts/lint-commits.sh` on the pull request's commits, and `scripts/check_release.py`, which asks GitHub
+whether the releases in `projects.toml` are still what they were.
 
 ## The site
 
@@ -30,9 +31,9 @@ Run `sh scripts/check.sh` before every commit; it must exit 0. It runs:
 - Colours come from the variables in `src/assets/css/tokens.css`; a stylesheet does not write a
   colour value of its own.
 - Project docs are rendered by Zensical with the theme in `docs-theme/`; its README says what the theme
-  relies on. The renderer writes inline scripts. Pages under `docs/<project>/` may have those and no other:
-  `scripts/check_docs.py` compares them with a trusted build and writes a content policy with their hashes.
-  The published site has no docs yet.
+  relies on. The renderer writes inline scripts, the one exception to the rule above. Pages under
+  `docs/<project>/` may have those and no other: `scripts/check_docs.py` compares them with a trusted build and
+  writes a content policy with their hashes, and `promote_docs.py` publishes only docs that pass.
 - `/styleguide/` shows every component. A new component is added there too.
 
 ## Wording
