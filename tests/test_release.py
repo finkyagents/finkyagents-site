@@ -378,4 +378,5 @@ class PromotionTest(ReleaseTest):
         update = readme.split("## Moving a project to a new release\n")[1].split("\n## ")[0]
         step = " ".join(update.split("\n3. ")[1].split("\n4. ")[0].split())
         self.assertIn("only if the release passes the fallback's checks: published, immutable, not a pre-release", step)
+        self.assertIn("answers `200` to a signed-out visitor, without a redirect", step)
         self.assertIn("Otherwise remove the key", step)
