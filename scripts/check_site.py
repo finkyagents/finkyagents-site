@@ -4,7 +4,8 @@
 
 Structure: tags open and close in order, ids are unique, there is a language, one title in the head
 and one <h1>, every image has an alt text and valid srcset descriptors, and nothing is styled or
-scripted inline (the content policy forbids it).
+scripted inline (the content policy forbids it). promote_docs.py names the docs pages whose scripts it
+has compared with the renderer's own, and those pages may have them.
 Links: a link, a poster or a srcset image that starts at the root must name a file or folder of the
 site, and an anchor must name an id on the page it points to. The Markdown links of each llms.txt are
 held to the same. Links to other hosts are not followed.
@@ -81,6 +82,8 @@ class Page(HTMLParser):
         self.open: list[str] = []
         self.ids: set[str] = set()
         self.links: list[str] = []
+        self.scripts: list[tuple[dict[str, str | None], str]] = []  # inline: attributes and text
+        self.script = False
         self.counts = {"<h1> elements": 0, "<title> elements in <head>": 0}
         self.lang = False
 
@@ -98,6 +101,9 @@ class Page(HTMLParser):
                 self.problems.append(f"line {line}: id {values['id']!r} is used twice")
             self.ids.add(values["id"] or "")
         self.links += [values[name] or "" for name in ("href", "src", "poster") if values.get(name)]
+        if tag == "script" and "src" not in values:
+            self.script = True
+            self.scripts.append((values, ""))
         self.read_srcset(values.get("srcset") or "")
         if tag not in VOID and tag not in SVG_SHAPES:
             self.open.append(tag)
@@ -122,7 +128,13 @@ class Page(HTMLParser):
         if tag not in VOID and tag not in SVG_SHAPES:
             self.open.pop()
 
+    def handle_data(self, data: str) -> None:
+        if self.script:
+            attributes, text = self.scripts[-1]
+            self.scripts[-1] = (attributes, text + data)
+
     def handle_endtag(self, tag: str) -> None:
+        self.script = False
         if tag in VOID or tag in SVG_SHAPES:
             return
         if not self.open or self.open[-1] != tag:
@@ -185,12 +197,13 @@ def link_problems(site: Path, base: str, pages: dict[Path, Page], source: Path, 
     return problems
 
 
-def check(site: Path, base: str) -> list[str]:
+def check(site: Path, base: str, verified: frozenset[Path] = frozenset()) -> list[str]:
     pages = {path: parse(path) for path in sorted(site.rglob("*.html"))}
     problems = []
     for path, page in pages.items():
         name = path.relative_to(site).as_posix()
-        problems += [f"{name}: {problem}" for problem in page.problems]
+        found = [problem for problem in page.problems if path not in verified or not problem.endswith(": inline script")]
+        problems += [f"{name}: {problem}" for problem in found]
         problems += link_problems(site, base, pages, path, page.links)
     for path in sorted(site.rglob("llms.txt")):
         links = MARKDOWN_LINK.findall(path.read_text(encoding="utf-8"))

@@ -31,8 +31,9 @@ whether the releases in `projects.toml` are still what they were.
 - Colours come from the variables in `src/assets/css/tokens.css`; a stylesheet does not write a
   colour value of its own.
 - Project docs are rendered by Zensical with the theme in `docs-theme/`; its README says what the theme
-  relies on. The renderer writes inline scripts, so `check_site.py` refuses docs pages and the published
-  site has none.
+  relies on. The renderer writes inline scripts, the one exception to the rule above: `promote_docs.py`
+  publishes a docs page only when its inline scripts are the renderer's own, and names each one by its hash
+  in the page's content policy.
 - `/styleguide/` shows every component. A new component is added there too.
 
 ## Wording
