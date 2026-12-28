@@ -191,7 +191,6 @@ class FinkyDeckPageTest(unittest.TestCase):
             self.assertIn("prefers-color-scheme: dark", drawing)
             self.assertTrue(picture.get("alt"))
 
-    @unittest.expectedFailure
     def test_the_opening_shows_the_product_its_install_link_and_an_example(self) -> None:
         opening = next(self.main.iter("section"))
         self.assertTrue([image for image in opening.iter("img") if "product-logo" in classes(image)])
@@ -201,7 +200,6 @@ class FinkyDeckPageTest(unittest.TestCase):
         # Nothing in the first view waits for a scroll or for a file as large as the whole picture.
         self.assertEqual([image.get("src") for image in opening.iter("img") if image.get("loading") or "task-page" in image.get("src", "")], [])
 
-    @unittest.expectedFailure
     def test_the_example_is_the_task_of_the_full_picture_and_says_it_is_made_up(self) -> None:
         example = next(part for part in self.main.iter("figure") if "example" in classes(part))
         self.assertIn("made-up data", text(example.findall("figcaption")[0]))
@@ -213,7 +211,6 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertGreater(len(shown), 5)
         self.assertLessEqual(set(shown), drawn)
 
-    @unittest.expectedFailure
     def test_the_example_does_not_let_ready_pass_for_tested(self) -> None:
         example = next(part for part in self.main.iter("figure") if "example" in classes(part))
         self.assertIn("Ready to accept", text(example))

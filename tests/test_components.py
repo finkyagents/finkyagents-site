@@ -94,7 +94,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
         self.assertTrue(found, f"the style guide shows no {name}")
         return found
 
-    @unittest.expectedFailure
     def test_each_component_is_styled(self) -> None:
         for name in (*COMPONENTS, "flow-you", "table"):
             with self.subTest(name):
@@ -141,7 +140,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
                     self.assertTrue(image.get("src", "").startswith("/assets/"))
                     self.assertTrue(image.get("width") and image.get("height"))
 
-    @unittest.expectedFailure
     def test_example_is_labelled_first_and_its_controls_are_only_drawn(self) -> None:
         for element in self.shown("example"):
             self.assertEqual(element[0].tag, "figcaption", "the label is read before the sample")
@@ -149,7 +147,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
             self.assertTrue([part for part in frame.iter() if "example-controls" in classes(part)])
             self.assertEqual(tab_stops(frame), [])
 
-    @unittest.expectedFailure
     def test_example_frame_keeps_the_shape_of_a_picture_of_the_task_page(self) -> None:
         self.assertIn("aspect-ratio: 3 / 2;", rule(self.styles, ".example-frame"))
         self.assertNotIn("overflow: hidden;", rule(self.styles, ".example-frame"), "larger text makes the frame grow")
@@ -180,7 +177,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
             for row in rows:
                 self.assertEqual([cell.get("scope") for cell in row.findall("th")], ["row"])
 
-    @unittest.expectedFailure
     def test_wording_is_approved_or_marked_as_a_placeholder(self) -> None:
         for name in COMPONENTS:
             for element in self.shown(name):

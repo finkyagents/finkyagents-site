@@ -433,6 +433,101 @@
     }
   }
 
+  /* A sample of a product's screen, written as text so that it reads at any width. */
+  .example {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    max-width: 40rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    overflow-wrap: anywhere;
+
+    a {
+      color: inherit;
+    }
+  }
+
+  /* The shape of the task page's picture, so that a picture can take the place of the text and
+     nothing around it moves. It is a least height: larger text makes the frame grow. */
+  .example-frame {
+    display: grid;
+    align-content: start;
+    gap: 1rem;
+    aspect-ratio: 3 / 2;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    color: var(--card-foreground);
+  }
+
+  .example-head {
+    display: grid;
+    gap: 0.5rem;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--success);
+    border-radius: 0.375rem;
+    background: var(--muted);
+  }
+
+  .example-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.5rem;
+  }
+
+  .example-status {
+    font-weight: 700;
+
+    &::before {
+      content: "";
+      display: inline-block;
+      width: 0.625rem;
+      height: 0.625rem;
+      margin-right: 0.5rem;
+      border-radius: 50%;
+      background: var(--success);
+    }
+  }
+
+  .example-quiet {
+    color: var(--muted-foreground);
+  }
+
+  /* Drawn buttons. They are text: smaller than the page's own buttons and without a hover, since
+     nothing happens when they are pressed. */
+  .example-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    cursor: default;
+
+    span {
+      padding: 0.375rem 0.625rem;
+      border: 1px solid var(--input);
+      border-radius: 0.25rem;
+      background: var(--card);
+    }
+
+    span:first-child {
+      border-color: transparent;
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+  }
+
+  .example-note {
+    display: grid;
+    gap: 0.25rem;
+    padding-left: 0.875rem;
+    border-left: 3px solid var(--input);
+  }
+
   /* A table wider than the screen scrolls in its own region, and the page does not. */
   .table-scroll {
     container-type: inline-size;
@@ -605,6 +700,47 @@
       &::after {
         background: linear-gradient(to top, var(--field-deep) 20%, transparent);
       }
+    }
+  }
+
+  /* A product's field: the words beside an example of the product, which follows them on a narrow
+     screen. The drawing is faint here, so that the example is what stands out. */
+  .hero-product {
+    align-items: center;
+
+    .container {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.5rem 3.5rem;
+      align-items: center;
+    }
+
+    .hero-art {
+      opacity: 0.3;
+    }
+
+    /* Small enough for the name to stay beside its mark in half the width. */
+    .hero-title {
+      font-size: clamp(2.25rem, 4.5vw, 4rem);
+    }
+
+    @media (width >= 60rem) {
+      .container {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      }
+    }
+
+    /* Less room around the words, so that the example starts in the first view of a phone. */
+    @media (width < 41rem) {
+      .stack > * + * {
+        margin-top: 1rem;
+      }
+    }
+  }
+
+  main > .hero-product:first-child {
+    @media (width < 41rem) {
+      padding-top: calc(var(--header-height) + 2.25rem);
     }
   }
 

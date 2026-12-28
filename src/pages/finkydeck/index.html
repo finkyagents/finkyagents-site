@@ -20,16 +20,36 @@
 <body>
 <!-- include: header -->
 <main id="main">
-  <section class="hero">
+  <section class="hero hero-product">
     <div class="hero-art" aria-hidden="true"><span><span><span></span></span></span></div>
-    <div class="container stack">
-      <p class="button-row"><span class="notice">{{ status_label }}</span> <span class="notice">macOS and Windows</span></p>
-      <div class="product-name">{{ logo }}<h1 class="hero-title">{{ name }}</h1></div>
-      <p class="text-lead">FinkyDeck runs coding agents from VS Code. Each task gets its own git worktree, and you decide what becomes a pull request.</p>
-      <div class="button-row">
-        <a class="button button-primary" href="https://marketplace.visualstudio.com/items?itemName=finkyagents.finkydeck">Install from the Marketplace</a>
-        <a class="button button-outline" href="#first-task">Your first task</a>
+    <div class="container">
+      <div class="stack">
+        <p class="button-row"><span class="notice">{{ status_label }}</span> <span class="notice">macOS and Windows</span></p>
+        <div class="product-name">{{ logo }}<h1 class="hero-title">{{ name }}</h1></div>
+        <p class="text-lead">FinkyDeck runs coding agents from VS Code. Each task gets its own git worktree, and you decide what becomes a pull request.</p>
+        <div class="button-row">
+          <a class="button button-primary" href="https://marketplace.visualstudio.com/items?itemName=finkyagents.finkydeck">Install from the Marketplace</a>
+          <a class="button button-outline" href="#first-task">Your first task</a>
+        </div>
       </div>
+      <figure class="example">
+        <figcaption>A task page with made-up data.</figcaption>
+        <div class="example-frame">
+          <div class="example-head">
+            <p class="example-title">Add rate limiting to the public API</p>
+            <p class="example-status">Ready to accept, Codex approved</p>
+            <p class="example-quiet">app · Development · made-up data</p>
+            <p class="example-controls"><span>Accept: open pull request</span> <span>Send back for another round</span> <span>Reject, keep branch</span></p>
+          </div>
+          <p><strong>Codex APPROVED</strong>, round 2: The limiter is correct; two suggestions on the header and the tests.</p>
+          <div class="example-note">
+            <p class="example-quiet">suggestion · src/limits.ts:41</p>
+            <p><strong>Retry-After rounds down to whole seconds</strong></p>
+            <p>A client that waits exactly that long can arrive just before the refill.</p>
+          </div>
+        </div>
+        <p>Ready means that the work waits for you. It does not mean that tests passed. <a href="#inspect">What to inspect</a></p>
+      </figure>
     </div>
   </section>
 
