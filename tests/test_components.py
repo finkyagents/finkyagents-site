@@ -13,7 +13,7 @@ import build  # noqa: E402
 import check_site  # noqa: E402
 
 APPROVED = {*build.STATUSES.values()}
-COMPONENTS = {"steps": "ol", "flow": "ol", "figure": "figure", "table-scroll": "div"}
+COMPONENTS = {"steps": "ol", "flow": "ol", "figure": "figure", "example": "figure", "table-scroll": "div"}
 
 
 class Tree(HTMLParser):
@@ -58,6 +58,12 @@ def unmarked_text(element: ET.Element) -> list[str]:
     for child in element:
         found += [*unmarked_text(child), child.tail or ""]
     return [piece.strip() for piece in found if piece.strip()]
+
+
+def tab_stops(element: ET.Element) -> list[str]:
+    """What the Tab key would stop at inside an element, itself included."""
+    focusable = {"a", "button", "input", "select", "textarea", "summary", "iframe", "audio", "video"}
+    return [part.tag for part in element.iter() if part.tag in focusable or {"tabindex", "contenteditable"} & set(part.attrib)]
 
 
 def rule(styles: str, selector: str) -> str:
@@ -133,6 +139,42 @@ class StyleGuideComponentsTest(unittest.TestCase):
                     self.assertTrue(image.get("alt", "").strip())
                     self.assertTrue(image.get("src", "").startswith("/assets/"))
                     self.assertTrue(image.get("width") and image.get("height"))
+
+    def test_example_is_labelled_first_and_its_controls_are_only_drawn(self) -> None:
+        for element in self.shown("example"):
+            self.assertEqual(element[0].tag, "figcaption", "the label is read before the sample")
+            frame = next(part for part in element if "example-frame" in classes(part))
+            self.assertTrue([part for part in frame.iter() if "example-controls" in classes(part)])
+            self.assertEqual(tab_stops(frame), [])
+
+    def test_example_frame_keeps_the_shape_of_a_picture_of_the_task_page(self) -> None:
+        # Two thirds of the width it is given, as a least height. A ratio of its own would stop the
+        # frame from growing with its text once a least height is stated beside it.
+        frame = rule(self.styles, ".example-frame")
+        self.assertIn("min-height: max(100cqi * 2 / 3, ", frame)
+        self.assertNotIn("aspect-ratio", frame)
+        self.assertNotRegex(frame, r"(?<![-\w])(max-)?height:", "larger text makes the frame grow")
+        self.assertNotIn("overflow: hidden;", frame)
+
+    def test_example_frame_is_as_tall_for_a_picture_as_for_its_text(self) -> None:
+        # On a narrow screen the text is taller than the picture's shape, so the frame states a
+        # least height that grows as the frame narrows, whatever it holds.
+        self.assertIn("container-type: inline-size;", rule(self.styles, ".example"))
+        frame = rule(self.styles, ".example-frame")
+        widths = [float(width) for width in re.findall(r"@container \(width < ([\d.]+)rem\)", frame)]
+        heights = [float(height) for height in re.findall(r"min-height: (?:max\(100cqi \* 2 / 3, )?([\d.]+)rem\)?;", frame)]
+        self.assertTrue(widths)
+        self.assertEqual(widths, sorted(widths, reverse=True))
+        self.assertEqual(len(heights), len(widths) + 1)
+        self.assertEqual(heights, sorted(heights))
+
+    def test_wording_around_the_example_waits_for_approval(self) -> None:
+        sections = list(self.page.iter("section"))
+        heading = next(part for part in sections if part.get("aria-labelledby") == "example-title")
+        field = next(part for part in sections if "hero-product" in classes(part))
+        self.assertEqual(unmarked_text(heading), [])
+        # "Name" stands for a product's name, as on the other blue field.
+        self.assertEqual(unmarked_text(field), ["Name"])
 
     def test_wide_table_scrolls_in_its_region_and_the_caption_stays(self) -> None:
         region, table = rule(self.styles, ".table-scroll"), rule(self.styles, ".table")
