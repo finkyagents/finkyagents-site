@@ -91,7 +91,7 @@ def render_checked(name: str, config: str, docs: Path, target: Path, trusted: Pa
     Both reach their folders only if the docs add nothing that can run, with a content policy in each page."""
     with tempfile.TemporaryDirectory() as folder:
         stubs, rendered, own = (Path(folder) / part for part in ("stubs", "site", "trusted"))
-        for page in docs.rglob("*.md"):
+        for page in (path for path in docs.rglob("*.md") if path.is_file()):
             stub = stubs / page.relative_to(docs)
             stub.parent.mkdir(parents=True, exist_ok=True)
             stub.write_text("# Page\n", encoding="utf-8")

@@ -151,11 +151,16 @@ def is_entry(entry: object) -> bool:
     return all(isinstance(text, str) for text in entry["path"] + entry["tags"])
 
 
+def refuse_constant(name: str) -> None:
+    raise ValueError(f"{name} is not JSON")
+
+
 def is_search_index(content: bytes, trusted: bytes) -> bool:
     """The entries hold the project's own text. The settings beside them do not depend on it."""
     try:
         # A browser reads the index as UTF-8 only; json would guess other encodings from bytes.
-        index = json.loads(content.decode("utf-8"))
+        # It refuses NaN and Infinity too, also under a key that a later one replaces.
+        index = json.loads(content.decode("utf-8"), parse_constant=refuse_constant)
     except ValueError:
         return False
     if not isinstance(index, dict) or index.keys() != {"config", "items"} or not isinstance(index["items"], list):
@@ -194,6 +199,9 @@ def file_problems(path: Path, trusted: Path) -> list[str]:
 
 def check(docs: Path, trusted: Path) -> list[str]:
     """What the rendered docs of one project add to their trusted build, or lack, by file."""
+    # A server follows a link to files that are not compared here.
+    if links := sorted(path.relative_to(docs).as_posix() for path in docs.rglob("*") if path.is_symlink()):
+        return [f"{name}: a symbolic link" for name in links]
     names = {path.relative_to(folder).as_posix() for folder in (docs, trusted) for path in folder.rglob("*") if not path.is_dir()}
     return [f"{name}: {problem}" for name in sorted(names) for problem in file_problems(docs / name, trusted / name)]
 

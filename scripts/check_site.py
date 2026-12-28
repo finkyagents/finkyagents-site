@@ -121,7 +121,7 @@ class Page(HTMLParser):
         candidates = CANDIDATE.findall(srcset)
         self.links += [address for address, _ in candidates]
         line = self.getpos()[0]
-        self.problems += [f"line {line}: {problem}" for problem in srcset_problems([rest.strip() for _, rest in candidates])]
+        self.problems += [f"line {line}: {problem}" for problem in srcset_problems([rest.strip(" \t\n\f\r") for _, rest in candidates])]
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
