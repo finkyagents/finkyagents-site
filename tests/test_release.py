@@ -1,6 +1,7 @@
 import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -291,3 +292,10 @@ class PromotionTest(ReleaseTest):
         steps = ["scripts/build.py --noindex", "scripts/promote_docs.py --noindex", "actions/upload-pages-artifact", "needs: build", "actions/deploy-pages"]
         self.assertEqual(sorted(steps, key=workflow.index), steps)
         self.assertNotIn("continue-on-error", workflow)
+
+    def test_recovery_that_moves_the_release_tag_checks_the_guides(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        recovery = readme.split("## When a release or its repository goes away\n")[1].split("\n## ")[0]
+        update = "[Moving a project to a new release](#moving-a-project-to-a-new-release)"
+        steps = [text for text in re.split(r"\n(?=\n|\d\. )", recovery) if "set `release_tag`" in " ".join(text.split())]
+        self.assertEqual([update in " ".join(step.split()) for step in steps], [True, True])
