@@ -61,6 +61,7 @@ class Site:
         self.write("src/partials/head.html", '<meta charset="utf-8">\n<link rel="stylesheet" href="/assets/site.css">')
         self.write("src/partials/header.html", '<nav><a href="/">Home</a><a href="/two/">Two</a><a href="/#main">Top</a></nav>')
         self.write("src/partials/project-card.html", CARD)
+        self.write("src/partials/browse-projects.html", '<a href="#main">Projects</a>')
         self.write("src/assets/site.css", "body{}")
         self.write("src/pages/index.html", PAGE)
         self.write("src/pages/two/index.html", PAGE)

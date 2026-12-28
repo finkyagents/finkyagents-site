@@ -27,7 +27,8 @@ PAGE = """<!doctype html>
 """
 
 
-HERO = [("Projects", "#projects"), ("GitHub", "https://github.com/finkyagents")]
+# No project of these lists is featured, so the home page opens with the way to all of them.
+HERO = [("Projects", "#projects")]
 # The Markdown of the FinkyDeck release that is listed: each file's heading, then those of its sections. This
 # and the addresses below are written out, not read from projects.toml, so that a wrong path there is noticed.
 RELEASED = {
@@ -117,7 +118,7 @@ class RoutesTest(test_release.ReleaseTest):
             self.assertNotRegex(content, rf"""["(>]({SITE})?{base}docs/""".encode(), name)
         for page in (name for name in files if name.endswith(".html")):
             self.assertEqual(self.docs_links(page), ["#", "#"], page)
-        self.assertEqual(self.links("index.html", "main")[:2], HERO)
+        self.assertEqual(self.links("index.html", "section"), HERO)
         index = files["llms.txt"].decode()
         self.assertIn("- [Finkydeck documentation](https://github.com/example/sample/tree/v0.3.0/docs)\n", index)
         self.assertNotIn("Other documentation", index)
@@ -143,7 +144,7 @@ class RoutesTest(test_release.ReleaseTest):
                     files = self.deploy(base, self.project(pin="v0.3.0", fallback=fallback), self.project("other", fallback=fallback))
                     for page in ("index.html", "404.html", "finkydeck/index.html", "other/index.html", "docs/index.html"):
                         self.assertEqual(self.docs_links(page), [f"{base}docs/"] * 2, page)
-                    self.assertEqual(self.links("index.html", "main")[:2], HERO)
+                    self.assertEqual(self.links("index.html", "section"), HERO)
                     self.assertEqual(self.links("docs/index.html", "main"), [("Finkydeck · v0.3.0", f"{base}docs/finkydeck/")])
                     index = files["docs/index.html"].decode()
                     self.assertEqual(index.count(f'<a href="{base}docs/" aria-current="page">'), 2)
