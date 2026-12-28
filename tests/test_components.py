@@ -151,7 +151,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
         self.assertIn("aspect-ratio: 3 / 2;", rule(self.styles, ".example-frame"))
         self.assertNotIn("overflow: hidden;", rule(self.styles, ".example-frame"), "larger text makes the frame grow")
 
-    @unittest.expectedFailure
     def test_example_frame_is_as_tall_for_a_picture_as_for_its_text(self) -> None:
         # On a narrow screen the text is taller than the picture's shape, so the frame states a
         # least height that grows as the frame narrows, whatever it holds.
@@ -166,7 +165,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
         # Without a width of its own, a least height would widen the frame to keep its shape.
         self.assertIn("width: 100%;", frame)
 
-    @unittest.expectedFailure
     def test_wording_around_the_example_waits_for_approval(self) -> None:
         sections = list(self.page.iter("section"))
         heading = next(part for part in sections if part.get("aria-labelledby") == "example-title")
