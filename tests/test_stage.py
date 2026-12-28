@@ -160,6 +160,7 @@ class StageTest(unittest.TestCase):
         self.git("tag", "--annotate", "--message", "One", "v1.2.3")
         self.refuse("not a commit", self.project(self.git("rev-parse", "v1.2.3")))
         self.refuse("page does not exist", self.project(slug="first"), self.project(self.commit({"docs/index.md": "[Gone](gone.md)\n"})))
+        self.refuse("index.html: line [0-9]+: <script>", self.project(self.commit({"docs/index.md": f"{TITLE}<script>1</script>\n"})))
         self.refuse("may only have", self.project(self.commit({"docs/index.md": TITLE, "docs/a b.md": "# Name\n"})))
         for name in ("a b.md", "index.md"):
             (self.docs / name).unlink()
