@@ -153,6 +153,18 @@ class LiveCheckTest(unittest.TestCase):
         self.assertFalse(self.passes("<h1>Not found</h1>\n"))
         self.assertFalse(self.passes(self.listing(home), status=22))
 
+    def test_a_sitemap_with_a_page_that_was_not_approved_fails_the_check(self) -> None:
+        home = "https://finkyagents.ai/"
+        self.assertFalse(self.passes(self.listing(home, f"{home}finkydeck/")))
+        self.assertFalse(self.passes(self.listing(home, f"{home}docs/finkydeck/")))
+
+    def test_the_guides_under_approved_docs_pass_the_check(self) -> None:
+        home, docs = "https://finkyagents.ai/", "https://finkyagents.ai/docs/finkydeck/"
+        approved = self.commands.replace(f"expected='{home}'", f"expected='{home} {docs}'")
+        self.assertNotEqual(approved, self.commands)
+        self.assertTrue(self.passes(self.listing(home, docs, f"{docs}guide/first-task/"), commands=approved))
+        self.assertFalse(self.passes(self.listing(home, docs, f"{home}docs/other/"), commands=approved))
+
     def test_with_nothing_approved_the_check_expects_an_empty_sitemap(self) -> None:
         none = self.commands.replace("expected='https://finkyagents.ai/'", "expected=''")
         self.assertNotEqual(none, self.commands)
