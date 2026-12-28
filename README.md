@@ -5,7 +5,8 @@ The source of [finkyagents.ai](https://finkyagents.ai), the home of the Finky op
 Plain HTML, CSS and one small JavaScript file. A standard-library Python script joins the shared
 header and footer into each page; there is no framework and no package to install for the site itself.
 Project docs have a theme of their own, rendered by Zensical; see [docs-theme](docs-theme/README.md).
-They are not part of the published site yet.
+They join the published site once a project pins a release for them; see
+[Where the docs links lead](#where-the-docs-links-lead).
 
 ## Build and preview
 
@@ -91,29 +92,50 @@ There are two approvals, and each is the owner's:
 
 | Approved | Change |
 |---|---|
-| Indexing the site | Take `--noindex` out of both `build.py` and `promote_docs.py` in `deploy.yml` and `ci.yml`, and out of the test in `tests/test_release.py` that names the deploy's steps. The home page is then indexed, and so are the docs of every pinned project. |
+| Indexing the site | Take `--noindex` out of both `build.py` and `promote_docs.py` in `deploy.yml` and `ci.yml`, and out of the test in `tests/test_release.py` that names the deploy's steps. The home page is then indexed, and so are the docs of every pinned project and `/docs/`, which lists them. |
 | Indexing the FinkyDeck page | Take the `noindex` line out of `src/pages/finkydeck/index.html`, and bring the tests that expect it in line. It has no effect while the deploy uses `--noindex`. |
 
 The 404 pages, the style guide and drafts stay out in every build. The sitemap is written from the pages
 that are in the built site without a `noindex` line, so docs are listed only once they are promoted.
 
 After a deploy that changes this, check the live site signed out. Give `check_live.py` the addresses the
-approvals call for: the home page; `https://finkyagents.ai/finkydeck/` once that page is approved; and
-`https://finkyagents.ai/docs/<project>/` for each project with a docs pin. While the deploy uses
-`--noindex`, give it none.
+approvals call for: the home page; `https://finkyagents.ai/finkydeck/` once that page is approved; and,
+once a project has a docs pin, `https://finkyagents.ai/docs/` and `https://finkyagents.ai/docs/<project>/`
+for each project with one. While the deploy uses `--noindex`, give it none.
 
 ```sh
 uv run --locked python scripts/check_live.py https://finkyagents.ai/
 ```
 
 It must end with `sitemap checked`. The sitemap may list nothing but those addresses and the guides under a
-docs address among them. Every listed page must answer `200` without a redirect, name itself as canonical
+project's docs address among them. Every listed page must answer `200` without a redirect, name itself as canonical
 and not ask to be left out, and an `og:image` must be on the site and answer `200` with a PNG. It prints each page's
 description and `og:` tags to read.
 
 A shared link shows a page's `og:` tags, whether or not the page is indexed. The description repeats the
 sentence under the page's heading, so change both together. The image is a PNG of 1200×630 in
 `src/assets/img/`, because the services that show links do not draw SVG.
+
+## Where the docs links lead
+
+No page holds an address of hosted docs. `build.py` writes a site without any, and `promote_docs.py`
+writes the pages again once it has put the verified docs in, so a link is there only when its page is:
+
+| Place | No project has a docs pin | At least one has |
+|---|---|---|
+| "Docs" in the header and footer | `#`, a placeholder | `/docs/` |
+| `/docs/` | Not built: the site's not-found page answers | Lists each project with a pin, and its `docs_tag` |
+| `/llms.txt` | Guides at `release_tag` on GitHub | Names `/docs/` too |
+| `/sitemap.xml` | No docs | The docs pages, unless they ask not to be indexed |
+
+The rest follows each project's own pin. With one, the docs link of its page leads to `/docs/<slug>/`, and
+its guides in `/llms.txt` and `/docs/<slug>/llms.txt` lead there too, and both list every other page of its
+docs by the page's heading. A guide of a page or section that the pinned release lacks is left out. Without a
+pin, the docs link of its page and the documentation entry in `/llms.txt` lead to `docs_fallback`, or are left
+out when there is none, and its guides stay on GitHub.
+
+`/docs/<slug>/` always holds the release of the pin; earlier ones are read at their tag on GitHub, where
+each docs page links to its own.
 
 ## When a release or its repository goes away
 
@@ -139,7 +161,8 @@ deployed `/llms.txt` still links the guides at `docs_tag`. Otherwise, in one pul
    then has no docs link. When you set `release_tag`, follow the steps in
    [Moving a project to a new release](#moving-a-project-to-a-new-release), which bring the guide links in
    line with that release and check them.
-3. Merge. The site is deployed again without that project's docs.
+3. Merge. The site is deployed again without that project's docs, and its links are the ones it has
+   [without a pin](#where-the-docs-links-lead).
 
 To take back a docs version that was a mistake, revert the pull request that pinned it. The deploy then
 builds the docs of the release before it, which must still be there.

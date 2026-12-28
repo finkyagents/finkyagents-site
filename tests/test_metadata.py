@@ -134,6 +134,12 @@ class LiveCheckTest(unittest.TestCase):
         self.page("/docs/finkydeck/guide/")
         self.listing(self.home, self.docs, f"{self.docs}guide/")
         self.check(self.home, self.docs)
+        index = f"{self.site}/docs/"
+        self.page("/docs/")
+        self.listing(self.home, index, self.docs)
+        self.check(self.home, index, self.docs)
+        self.refused(self.home, self.docs)
+        self.refused(self.home, index)
         self.listing()
         self.check()
         self.page("/finkydeck/")

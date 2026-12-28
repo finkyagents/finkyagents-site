@@ -57,6 +57,10 @@ class ReleaseTest(unittest.TestCase):
         self.site = self.work / "built" / "_site"
         self.site.mkdir(parents=True)
         (self.site / "index.html").write_text(PAGE.format("Home"), encoding="utf-8")
+        self.src = self.work / "src"
+        shutil.copytree(ROOT / "src" / "partials", self.src / "partials")
+        (self.src / "pages").mkdir()
+        shutil.copy(self.site / "index.html", self.src / "pages")
 
     def serve(self) -> check_release.Source:
         answers: dict[str, tuple[int, str]] = {}
@@ -102,10 +106,10 @@ class ReleaseTest(unittest.TestCase):
 
     def fallback(self, tag: str = "v0.3.0") -> dict:
         address = f"https://github.com/example/sample/tree/{tag}/docs"
-        return {"slug": "sample", "name": "Sample", "summary": "A sample.", "repository": "example/sample", "release_tag": tag, "docs_fallback": address}
+        return {"slug": "sample", "name": "Sample", "status": "preview", "summary": "A sample.", "repository": "example/sample", "release_tag": tag, "docs_fallback": address}
 
     def pin(self, tag: str = "v0.3.0", commit: str = "", slug: str = "sample") -> dict:
-        project = {"slug": slug, "name": "Sample", "summary": "A sample.", "repository": "example/sample"}
+        project = {"slug": slug, "name": "Sample", "status": "preview", "summary": "A sample.", "repository": "example/sample"}
         return {**project, "docs_tag": tag, "docs_commit": commit or self.first}
 
     def refuse(self, message: str, *projects: dict) -> None:
@@ -116,7 +120,7 @@ class ReleaseTest(unittest.TestCase):
 
     def promote(self, *projects: dict, base: str = "/", noindex: bool = False) -> list[str]:
         with mock.patch.object(build_docs, "render", render):
-            return promote_docs.promote([*projects], self.site, base, "https://example.org", noindex, self.source)
+            return promote_docs.promote([*projects], self.site, base, "https://example.org", noindex, self.source, self.src)
 
     def refuse_promotion(self, message: str, *projects: dict) -> None:
         """The site, with the docs of an earlier promotion in it, is the same after the refusal."""
@@ -216,7 +220,7 @@ class RenderedPromotionTest(ReleaseTest):
     def release(self, text: str) -> dict:
         commit = self.commit(text)
         self.git("tag", "--force", "v0.3.0")
-        return self.pin(commit=commit, slug="finkydeck")
+        return {**self.pin(commit=commit, slug="finkydeck"), "release_tag": "v0.3.0"}
 
     def publish_docs(self, project: dict) -> list[str]:
         return promote_docs.promote([project], self.site, "/", "https://example.org", source=self.source)
@@ -263,7 +267,8 @@ class PromotionTest(ReleaseTest):
         (self.site / "docs/sample/old.html").write_text(PAGE.format("Old"), encoding="utf-8")
         self.promote(self.pin())
         built = contents(self.work / "built")
-        self.assertEqual(set(built), {"_site/index.html", "_site/llms.txt", "_site/sitemap.xml", "_site/docs/sample/index.html", "_site/docs/sample/llms.txt"})
+        own = {"_site/index.html", "_site/llms.txt", "_site/robots.txt", "_site/sitemap.xml"}
+        self.assertEqual(set(built), own | {"_site/docs/sample/index.html", "_site/docs/sample/llms.txt"})
         page = PAGE.format("Guides of 0.3.0")
         self.assertEqual(built["_site/docs/sample/index.html"], check_docs.with_policy(page, check_docs.policy(page)).encode())
 
@@ -288,7 +293,7 @@ class PromotionTest(ReleaseTest):
         self.promote(self.pin())
         listed = sitemap.read_text(encoding="utf-8")
         self.assertEqual((listed.count("<loc>"), home in listed, docs in listed), (2, True, True))
-        (self.site / "index.html").write_text(PAGE.format("Home").replace("<head>", f"<head>{build.NOINDEX}"), encoding="utf-8")
+        (self.src / "pages/index.html").write_text(PAGE.format("Home").replace("<head>", f"<head>{build.NOINDEX}"), encoding="utf-8")
         for base in ("/", "/preview/"):
             self.promote(self.pin(), base=base, noindex=base == "/")
             self.assertNotIn("<loc>", sitemap.read_text(encoding="utf-8"))
@@ -371,7 +376,7 @@ class PromotionTest(ReleaseTest):
         project = self.fallback()
         shutil.rmtree(self.site / "docs")
         self.assertEqual(self.promote(project), [])
-        self.assertEqual((set(contents(self.site)), self.asked), ({"index.html", "llms.txt", "sitemap.xml"}, []))
+        self.assertEqual((set(contents(self.site)), self.asked), ({"index.html", "llms.txt", "robots.txt", "sitemap.xml"}, []))
 
     def test_the_deploy_promotes_before_it_uploads(self) -> None:
         workflow = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")

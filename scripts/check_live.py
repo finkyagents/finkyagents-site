@@ -49,7 +49,8 @@ def check_listing(expected: list[str], listed: list[str]) -> None:
     for address in expected:
         if address not in listed:
             raise BuildError(f"not in the sitemap: {address}")
-    docs = tuple(address for address in expected if "/docs/" in address)
+    # The page that lists the docs stands for itself alone, or it would let in the docs of any project.
+    docs = tuple(address for address in expected if "/docs/" in address.removesuffix("/docs/"))
     for address in listed:
         if address not in expected and not address.startswith(docs):
             raise BuildError(f"in the sitemap but not expected: {address}")

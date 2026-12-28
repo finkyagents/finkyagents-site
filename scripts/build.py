@@ -1,5 +1,7 @@
 """Build the site into _site/: copy the assets, join the partials into the pages, fill the project
 cards and the project pages from projects.toml, and write sitemap.xml, robots.txt and llms.txt.
+The site it builds holds no project docs and links to none. promote_docs.py puts them in, and writes
+the pages again with links to them.
 
     python scripts/build.py                                  the site as served at its own domain
     python scripts/build.py --base /name/ --site-url URL     the same site under a path of another host
@@ -18,6 +20,7 @@ import re
 import shutil
 import sys
 import tomllib
+from collections.abc import Mapping
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote
@@ -49,6 +52,8 @@ LOGO = re.compile(r"/assets/img/(?:[\w-]+/)*[\w-]+\.(?:svg|png|webp)")
 GUIDE_PATH = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*\.md(#[\w-]+)?", re.ASCII)
 NOINDEX = '<meta name="robots" content="noindex">'
 CHARSET = '<meta charset="utf-8">'
+# The page that lists the hosted docs. It is built only when there are some.
+DOCS_INDEX = "/docs/"
 
 
 class BuildError(Exception):
@@ -169,15 +174,23 @@ def project_values(project: dict) -> dict[str, str]:
     }
 
 
-def page_values(project: dict, partials: dict[str, str]) -> dict[str, str]:
+def page_values(project: dict, partials: dict[str, str], pin: str | None) -> dict[str, str]:
     """What the project's page can name. The release is there only when the project has one, so a page
-    that names a release it does not have stops the build."""
+    that names a release it does not have stops the build. `pin` is the release of its hosted docs."""
     values = {**project_values(project), "docs_link": ""}
     if tag := project.get("release_tag"):
         values |= {"repository": project["repository"], "release_tag": tag, "release_version": tag.removeprefix("v")}
-    if address := project.get("docs_fallback"):
-        values["docs_link"] = fill(partials["docs-link"], {**values, "docs_url": address}).strip()
+    if address := f"{DOCS_INDEX}{project['slug']}/" if pin else project.get("docs_fallback"):
+        shown = {**values, "docs_url": address, "release_tag": pin or project["release_tag"]}
+        values["docs_link"] = fill(partials["docs-link"], shown).strip()
     return values
+
+
+def docs_list(projects: list[dict], partials: dict[str, str], pins: Mapping[str, str]) -> str:
+    """The entries of the docs index: each project with hosted docs, and the release they are of."""
+    hosted = [project for project in projects if project["slug"] in pins]
+    entries = ({**project_values(project), "slug": project["slug"], "docs_tag": pins[project["slug"]]} for project in hosted)
+    return "\n".join(fill(partials["docs-entry"], entry).strip() for entry in entries)
 
 
 def render_cards(template: str, projects: list[dict]) -> str:
@@ -213,6 +226,31 @@ def expand_includes(page: str, partials: dict[str, str]) -> str:
 def mark_current(page: str, url_path: str) -> str:
     """Mark the links to the page itself, so the navigation can show where the visitor is."""
     return page.replace(f'<a href="{url_path}">', f'<a href="{url_path}" aria-current="page">')
+
+
+def is_noindex(tag: str, attributes: Mapping[str, str | None]) -> bool:
+    """Whether a start tag in a page's head asks search engines to leave the page out."""
+    values = {name: (value or "").lower() for name, value in attributes.items()}
+    return tag == "meta" and values.get("name") == "robots" and "noindex" in (part.strip() for part in values.get("content", "").split(","))
+
+
+class Robots(HTMLParser):
+    """Reads whether the head of a page asks search engines not to index it. A comment asks nothing."""
+
+    def __init__(self, page: str) -> None:
+        super().__init__()
+        self.in_head, self.noindex = False, False
+        self.feed(page)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("head", "body"):
+            self.in_head = tag == "head"
+        self.noindex |= self.in_head and is_noindex(tag, dict(attrs))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "head":
+            self.in_head = False
 
 
 class StartTags(HTMLParser):
@@ -283,7 +321,7 @@ def url_path(relative: Path) -> str:
 def render_page(
     source: str, path: str, partials: dict[str, str], cards: str, values: dict[str, str], base: str, noindex: bool
 ) -> str:
-    page = expand_includes(source, partials).replace("<!-- projects -->", cards)
+    page = fill(expand_includes(source, partials).replace("<!-- projects -->", cards), values)
     page = mark_current(page, path)
     if noindex and not Robots(page).noindex:
         # The same characters in a comment are no tag, and what is put after them stays in the comment.
@@ -291,43 +329,24 @@ def render_page(
         if end is None:
             raise BuildError(f"{path}: no {CHARSET} to put the preview's noindex after")
         page = f"{page[:end]}\n{NOINDEX}{page[end:]}"
-    page = fill(page, values)
     page = apply_base(page, base)
     if "<!-- include" in page or "<!-- projects" in page:
         raise BuildError(f"{path}: an include comment was left in the page")
     return page
 
 
-class Robots(HTMLParser):
-    """Reads whether the head of a page asks search engines not to index it. A comment asks nothing."""
-
-    def __init__(self, page: str) -> None:
-        super().__init__()
-        self.in_head, self.noindex = False, False
-        self.feed(page)
-        self.close()
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        values = {name: (value or "").lower() for name, value in attrs}
-        if tag in ("head", "body"):
-            self.in_head = tag == "head"
-        elif tag == "meta" and self.in_head and values.get("name") == "robots":
-            self.noindex |= "noindex" in (part.strip() for part in values.get("content", "").split(","))
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "head":
-            self.in_head = False
+def sitemap(urls: list[str]) -> str:
+    entries = "".join(f"  <url><loc>{html.escape(url)}</loc></url>\n" for url in sorted(urls))
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}</urlset>\n'
 
 
 def write_sitemap(site: Path, base: str, site_url: str) -> list[str]:
     """Write sitemap.xml for the pages a built site holds and lets search engines index, and return their
-    addresses. Whoever puts docs into the site calls it again, so docs are listed only once they are there."""
+    addresses. Docs are listed only once they are in the site."""
     pages = [path for path in site.rglob("*.html") if path.is_file() and not Robots(path.read_text(encoding="utf-8")).noindex]
     root = f"{site_url.rstrip('/')}{base}"
     listed = sorted(root + quote(url_path(path.relative_to(site)).removeprefix("/")) for path in pages)
-    entries = "".join(f"  <url><loc>{html.escape(address)}</loc></url>\n" for address in listed)
-    text = f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}</urlset>\n'
-    (site / "sitemap.xml").write_text(text, encoding="utf-8")
+    (site / "sitemap.xml").write_text(sitemap(listed), encoding="utf-8")
     return listed
 
 
@@ -335,25 +354,37 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
     """Write the whole site to `out` and return the addresses listed in the sitemap."""
     if not (base.startswith("/") and base.endswith("/")):
         raise BuildError("--base must start and end with a slash")
-    site_url = site_url.rstrip("/")
-    noindex = noindex or base != "/"
-    partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
     projects = load_projects(projects_file)
-    cards = render_cards(partials.pop("project-card"), projects)
-    values = {f"/{project['slug']}/": page_values(project, partials) for project in projects}
-
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(src / "assets", out / "assets")
+    return write_pages(src, projects, out, base, site_url, noindex, {})
+
+
+def write_pages(
+    src: Path, projects: list[dict], out: Path, base: str, site_url: str, noindex: bool, pins: Mapping[str, str]
+) -> list[str]:
+    """Write the site's own pages and the files that list its pages, and return the addresses in the sitemap.
+    `pins` maps a project's slug to the release of its docs, which must be in `out` already: every link to
+    hosted docs, and the page that lists them, is written for these projects and no other."""
+    root = f"{site_url.rstrip('/')}{base}"
+    noindex = noindex or base != "/"
+    partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
+    cards = render_cards(partials.pop("project-card"), projects)
+    values = {f"/{project['slug']}/": page_values(project, partials, pins.get(project["slug"])) for project in projects}
+    if pins:
+        values[DOCS_INDEX] = {"docs_list": docs_list(projects, partials, pins)}
 
     for source in sorted((src / "pages").rglob("*.html")):
         relative = source.relative_to(src / "pages")
         path = url_path(relative)
-        # A canonical link and a share image are read outside the site, so they need whole addresses.
-        root = f"{site_url}{base}"
-        addresses = {"site_root": root, "canonical": root + quote(path.removeprefix("/"))}
+        if path == DOCS_INDEX and not pins:
+            continue
         try:
-            text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), **addresses}
+            # A canonical link and a share image are read outside the site, so they need whole addresses.
+            addresses = {"site_root": root, "canonical": root + quote(path.removeprefix("/"))}
+            shared = {**addresses, "docs_index": DOCS_INDEX if pins else "#"}
+            text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), **shared}
             page = render_page(text, path, partials, cards, filled, base, noindex)
         except BuildError as error:
             raise BuildError(f"{relative}: {error}") from error
@@ -362,9 +393,9 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
         target.write_text(page, encoding="utf-8")
 
     listed = write_sitemap(out, base, site_url)
-    robots = f"User-agent: *\nAllow: /\n\nSitemap: {site_url}{base}sitemap.xml\n"
+    robots = f"User-agent: *\nAllow: /\n\nSitemap: {root}sitemap.xml\n"
     (out / "robots.txt").write_text(robots, encoding="utf-8")
-    llms.write(out, projects, base)
+    llms.write(out, projects, base, pins)
     return listed
 
 
