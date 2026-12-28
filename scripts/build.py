@@ -227,6 +227,24 @@ def mark_current(page: str, url_path: str) -> str:
     return page.replace(f'<a href="{url_path}">', f'<a href="{url_path}" aria-current="page">')
 
 
+def is_noindex(tag: str, values: Mapping[str, str | None]) -> bool:
+    """Whether a start tag asks search engines to leave its page out."""
+    return tag == "meta" and values.get("name") == "robots" and "noindex" in (values.get("content") or "")
+
+
+class Robots(HTMLParser):
+    """Reads whether a page asks not to be indexed. A tag quoted in a comment or in text asks nothing."""
+
+    def __init__(self, page: str) -> None:
+        super().__init__()
+        self.noindex = False
+        self.feed(page)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.noindex = self.noindex or is_noindex(tag, dict(attrs))
+
+
 class StartTags(HTMLParser):
     """Finds where each start tag of a page is written. Comments and text are not tags."""
 
@@ -297,7 +315,7 @@ def render_page(
 ) -> str:
     page = fill(expand_includes(source, partials).replace("<!-- projects -->", cards), values)
     page = mark_current(page, path)
-    if noindex and NOINDEX not in page:
+    if noindex and not Robots(page).noindex:
         if CHARSET not in page:
             raise BuildError(f"{path}: no {CHARSET} to put the preview's noindex after")
         page = page.replace(CHARSET, f"{CHARSET}\n{NOINDEX}", 1)
@@ -316,7 +334,7 @@ def indexable_docs(out: Path, slug: str, root: str) -> list[str]:
     """The addresses of a project's hosted pages that do not ask to be left out of search engines."""
     docs = out / "docs" / slug
     pages = sorted(path for path in docs.rglob("*.html") if path.is_file() and path != docs / "404.html")
-    return [root + url_path(page.relative_to(out)).removeprefix("/") for page in pages if NOINDEX not in page.read_text(encoding="utf-8")]
+    return [root + url_path(page.relative_to(out)).removeprefix("/") for page in pages if not Robots(page.read_text(encoding="utf-8")).noindex]
 
 
 def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, noindex: bool = False) -> list[str]:
@@ -360,7 +378,7 @@ def write_pages(
         target = out / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(page, encoding="utf-8")
-        if NOINDEX not in page:
+        if not Robots(page).noindex:
             listed.append(address)
 
     (out / "sitemap.xml").write_text(sitemap(listed), encoding="utf-8")

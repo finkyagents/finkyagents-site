@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import check_docs
-from build import CANDIDATE
+from build import CANDIDATE, is_noindex
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 SVG_SHAPES = {"path", "circle", "rect", "line", "polyline", "polygon", "ellipse"}  # written without an end tag
@@ -101,8 +101,7 @@ class Page(HTMLParser):
         self.count(tag)
         if tag == "html" and values.get("lang"):
             self.lang = True
-        if tag == "meta" and values.get("name") == "robots" and "noindex" in (values.get("content") or ""):
-            self.noindex = True
+        self.noindex = self.noindex or is_noindex(tag, values)
         if tag == "img" and "alt" not in values:
             self.problems.append(f"line {line}: <img> without alt")
         self.problems += [f"line {line}: {problem}" for problem in inline_code(tag, values) if not (self.compared and problem == "inline script")]

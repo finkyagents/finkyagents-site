@@ -93,8 +93,10 @@ writes the pages again once it has put the verified docs in, so a link is there 
 | `/sitemap.xml` | No docs | The docs pages, unless they ask not to be indexed |
 
 The rest follows each project's own pin. With one, the docs link of its page leads to `/docs/<slug>/`, and
-its guides in `/llms.txt` and `/docs/<slug>/llms.txt` lead there too. Without one, the docs link of its page
-leads to `docs_fallback`, or is left out when there is none, and its guides stay on GitHub.
+its guides in `/llms.txt` and `/docs/<slug>/llms.txt` lead there too, and both list every other page of its
+docs by the page's heading. A guide of a page or section that the pinned release lacks is left out. Without a
+pin, the docs link of its page and the documentation entry in `/llms.txt` lead to `docs_fallback`, or are left
+out when there is none, and its guides stay on GitHub.
 
 `/docs/<slug>/` always holds the release of the pin; earlier ones are read at their tag on GitHub, where
 each docs page links to its own.
