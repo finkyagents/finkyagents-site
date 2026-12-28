@@ -99,7 +99,8 @@ that are in the built site without a `noindex` line, so docs are listed only onc
 After a deploy that changes this, look at the live site signed out. First set `expected` to the addresses
 the approvals call for, separated by spaces: the home page; `https://finkyagents.ai/finkydeck/` once that
 page is approved; and `https://finkyagents.ai/docs/<project>/` for each project with a docs pin. While the
-deploy uses `--noindex`, set it to `''`.
+deploy uses `--noindex`, set it to `''`. The sitemap may list nothing else, except the guides under a docs
+address in `expected`.
 
 ```sh
 sh -eu <<'EOF'
@@ -108,11 +109,18 @@ fail() { echo "$1" >&2; exit 1; }
 sitemap=$(curl -fsS https://finkyagents.ai/sitemap.xml) || fail 'no sitemap'
 printf '%s\n' "$sitemap" | grep -q '</urlset>' || fail 'the answer is not a sitemap'
 listed=$(printf '%s\n' "$sitemap" | sed -n 's|.*<loc>\(.*\)</loc>.*|\1|p')
-[ -n "$expected" ] || [ -z "$listed" ] || fail "expected an empty sitemap, found: $listed"
 for url in $expected; do
   printf '%s\n' "$listed" | grep -qxF "$url" || fail "not in the sitemap: $url"
 done
 for url in $listed; do
+  approved=''
+  for page in $expected; do
+    case $page in
+      */docs/*) case $url in "$page"*) approved=1 ;; esac ;;
+      "$url") approved=1 ;;
+    esac
+  done
+  [ -n "$approved" ] || fail "in the sitemap but not expected: $url"
   curl -fsS -o /dev/null -w '%{http_code} %{url}\n' "$url" || fail "does not answer: $url"
   curl -fsS "$url" | grep -E 'noindex|rel="canonical"|name="description"|property="og:' || fail "no metadata: $url"
 done
