@@ -112,6 +112,24 @@ if a < 2: pass
         styles = [re.sub(r"\\(.)", r"\1", text) for text in re.findall(r"'((?:[^'\\]|\\.)*)'", bundle)]
         self.assertIn(check_docs.STYLE, [check_docs.digest(text) for text in styles])
 
+    def test_a_refused_rebuild_keeps_the_docs_and_their_trusted_build(self) -> None:
+        def saved() -> dict[str, bytes]:
+            folders = (self.work / "site", self.work / "staging")
+            return {str(path): path.read_bytes() for folder in folders for path in folder.rglob("*") if path.is_file()}
+
+        self.render({})
+        before = saved()
+        with self.assertRaises(build.BuildError):
+            self.render({"added.md": f"# Added\n\n{INJECTED}\n"})
+        self.assertEqual(saved(), before)
+
+    def test_docs_without_a_trusted_build_of_their_own_are_refused(self) -> None:
+        site = self.work / "site"
+        build.build(ROOT / "src", ROOT / "projects.toml", site, "/", "https://example.org")
+        self.render({})
+        write(site / "docs" / "other", {"index.html": (site / "index.html").read_text(encoding="utf-8")})
+        self.assertEqual(check_site.check(site, "/", self.work / "staging"), ["docs/other: no trusted build"])
+
     def test_the_site_check_takes_the_scripts_of_checked_docs_only(self) -> None:
         site = self.work / "site"
         build.build(ROOT / "src", ROOT / "projects.toml", site, "/", "https://example.org")
@@ -128,6 +146,11 @@ if a < 2: pass
             path.write_text(text.replace(old, new), encoding="utf-8")
             self.assertRegex("\n".join(check_site.check(site, "/", self.work / "staging")), f"(?m){problem}")
             path.write_text(text, encoding="utf-8")
+        text = page.read_text(encoding="utf-8")
+        for old, new in (("<head>", "<head><p>x</p>"), ("<!doctype html>", "<!doctype html>x")):
+            page.write_text(text.replace(old, new), encoding="utf-8")
+            self.assertIn("docs/finkydeck/index.html: the content policy does not open the page", check_site.check(site, "/", self.work / "staging"))
+        page.write_text(text, encoding="utf-8")
         page.unlink()
         self.assertIn("docs/finkydeck/index.html: missing", check_site.check(site, "/", self.work / "staging"))
 
@@ -165,9 +188,36 @@ class PageTest(unittest.TestCase):
             self.assertIn("cannot be read for certain", self.problems(body)[0], body)
 
 
+    def test_every_image_of_a_srcset_is_held_to_the_schemes(self) -> None:
+        for srcset in ("a.png 1x, javascript:x 2x", "a.png, data:text/html,x 2x", "a.png 1x,&#10;java&#1;script:x 2x"):
+            found = self.problems(f'<img alt="" srcset="{srcset}">')
+            self.assertEqual(len(found), 1, srcset)
+            self.assertRegex(found[0], "^line 2: srcset holds a '.*:' address$")
+
+
 class FileTest(FolderTest):
+    def test_an_avif_file_names_an_avif_brand(self) -> None:
+        def box(major: bytes, *compatible: bytes) -> bytes:
+            brands = b"".join(compatible)
+            return (16 + len(brands)).to_bytes(4, "big") + b"ftyp" + major + bytes(4) + brands
+
+        trusted, built = write(self.work / "trusted", {}), self.work / "built"
+        trusted.mkdir(exist_ok=True)
+        built.mkdir()
+        files = {
+            "still.avif": box(b"avif", b"mif1"),
+            "moving.avif": box(b"avis"),
+            "listed.avif": box(b"mif1", b"miaf", b"avif"),
+            "video.avif": box(b"isom", b"mp41"),
+            "after.avif": box(b"isom") + b"avif",
+            "cut.avif": box(b"isom", b"avif")[:18],
+        }
+        for name, content in files.items():
+            (built / name).write_bytes(content)
+        self.assertEqual([problem.split(": ")[0] for problem in check_docs.check(built, trusted)], ["after.avif", "cut.avif", "video.avif"])
+
     def test_files_are_the_renderer_s_or_raster_images(self) -> None:
-        same = {"a.js": "1", "index.html": "", "search.json": "{}"}
+        same = {"a.js": "1", "search.json": "{}"}
         trusted = write(self.work / "trusted", {**same, "gone.css": ""})
         built = write(self.work / "built", {**same, "a.js": "2", "search.json": '{"items": 1}', "guide/search.json": "", "a.PNG": "", "a.gif": "GIF89a"})
         self.assertEqual([problem.split(": ")[0] for problem in check_docs.check(built, trusted)], ["a.PNG", "a.js", "gone.css", "guide/search.json"])

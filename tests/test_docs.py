@@ -64,7 +64,8 @@ class DocsThemeTest(unittest.TestCase):
             self.assertEqual(check_site.check(site, base, self.staging / site.name), [])
             problems = check_site.check(site, base)
             self.assertTrue(problems, "docs that nothing was compared with do not pass")
-            self.assertEqual([p for p in problems if not re.fullmatch(r"docs/.*: inline script", p)], [])
+            self.assertIn("docs/finkydeck: no trusted build", problems)
+            self.assertEqual([p for p in problems if not re.fullmatch(r"docs/.*: (inline script|no trusted build)", p)], [])
 
     def test_every_page_leads_to_the_hub_the_product_and_the_release(self) -> None:
         for base in self.sites:
