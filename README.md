@@ -64,10 +64,13 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
 
    ```sh
    python3 scripts/build.py
-   grep -o 'https://[^)#]*' _site/llms.txt | sort -u | while read -r url; do
+   { grep -o 'https://[^)#]*' _site/llms.txt; python3 scripts/llms.py; } | sort -u | while read -r url; do
      curl -sS -o /dev/null -w '%{http_code} %{url}\n' "$url"
    done
    ```
+
+   The build links the guides at `release_tag`. While a project has a docs pin, `scripts/llms.py` adds its
+   guides outside `docs/` at `docs_tag`, which the promoted indexes link.
 
 Once the text of the project's page is approved and `page = true`, the card links to that page;
 `/llms.txt` still lists the guides. Until then the page is a draft: it asks not to
