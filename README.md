@@ -87,14 +87,18 @@ gone, private, renamed or changed, its `docs_fallback` does not answer, or GitHu
 
 If GitHub was only away, or answered 403 or 429 because of its hourly limit, run the failed deploy again.
 If only the `docs_fallback` is refused and the pin's release is still there, set `release_tag` and
-`docs_fallback` to a release that is there, or remove `docs_fallback`, and keep the pin. Otherwise, in one
+`docs_fallback` to a release that is there, or remove `docs_fallback`, and keep the pin. When you set
+`release_tag`, follow the steps in [Moving a project to a new release](#moving-a-project-to-a-new-release):
+`/llms.txt` links the guides at that tag, so they are reconciled and checked too. Otherwise, in one
 pull request:
 
 1. Remove `docs_tag` and `docs_commit` from the project in `projects.toml`. Leave `docs_fallback`: the
    project's page links to it.
 2. Run `uv run --locked python scripts/check_release.py`. If it refuses the `docs_fallback` too, set
    `release_tag` and `docs_fallback` to a release that is still there, or remove `docs_fallback`; the page
-   then has no docs link.
+   then has no docs link. When you set `release_tag`, follow the steps in
+   [Moving a project to a new release](#moving-a-project-to-a-new-release), which bring the guide links in
+   line with that release and check them.
 3. Merge. The site is deployed again without that project's docs.
 
 To take back a docs version that was a mistake, revert the pull request that pinned it. The deploy then
