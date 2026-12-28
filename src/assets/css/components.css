@@ -449,16 +449,15 @@
     }
   }
 
-  /* The shape of the task page's picture. Where the text needs more than that shape, the frame has
-     a least height as well, so that a picture can take the place of the text and nothing around it
-     moves. Both are least heights: larger text makes the frame grow. */
+  /* Room for the task page's picture: two thirds of the width, which is its shape. Where the text
+     needs more than that, the frame has a greater least height, so that a picture can take the place
+     of the text and nothing around it moves. Both are least heights: larger text makes the frame
+     grow. An aspect-ratio beside them would not. */
   .example-frame {
     display: grid;
     align-content: start;
     gap: 1rem;
-    aspect-ratio: 3 / 2;
-    width: 100%;
-    min-height: 23.5rem;
+    min-height: max(100cqi * 2 / 3, 23.5rem);
     padding: 1rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
