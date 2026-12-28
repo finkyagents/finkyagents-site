@@ -13,8 +13,9 @@ Run `sh scripts/check.sh` before every commit; it must exit 0. It runs:
 - a build of the site at the root and under a path, each checked by `scripts/check_site.py` for
   HTML structure and for links that lead nowhere.
 
-`sh scripts/check.sh lint`, `test` or `site` runs one part. CI runs all of it, and
-`scripts/lint-commits.sh` on the pull request's commits.
+`sh scripts/check.sh lint`, `test` or `site` runs one part. CI runs all of it,
+`scripts/lint-commits.sh` on the pull request's commits, and `scripts/check_release.py`, which asks GitHub
+whether the releases in `projects.toml` are still what they were.
 
 ## The site
 

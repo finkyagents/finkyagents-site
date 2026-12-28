@@ -38,7 +38,8 @@ The sample docs are then at http://localhost:8000/preview/docs/finkydeck/.
 ## Stage the docs of a release
 
 A project is pinned by two keys in `projects.toml`: `docs_tag`, the release, and `docs_commit`, the full ID
-of its commit. The tag is what readers see and the commit is what is read; nothing compares the two yet.
+of its commit. The tag is what readers see and the commit is what is read; `scripts/check_release.py`
+compares the two.
 
 ```sh
 uv run python scripts/stage_docs.py
@@ -62,9 +63,25 @@ The renderer that runs must be the version `uv.lock` pins.
 
 To look at the staged docs, copy a `site` folder to `docs/<project>/` of a site built with the same `--base`.
 
+## Promote the docs into the site
+
+```sh
+uv run python scripts/build.py
+uv run python scripts/promote_docs.py
+```
+
+For every pinned project together, `promote_docs.py` checks the pin, stages the docs, puts them into a copy
+of the built site and runs `check_site.py` on that copy. Only then does the copy take the site's place;
+after a failure the site is as it was. The deploy runs it, and
+[the README](../README.md#when-a-release-or-its-repository-goes-away) says what to do when it fails there.
+
+A pin is accepted when its release is published, immutable and not a pre-release, its tag leads to
+`docs_commit`, no branch is named like the tag or `<tag>/docs`, and the commit holds `docs/index.md`. A new
+release, a draft or a dry run changes nothing: only an edited pin does.
+
 ## Docs are not published yet
 
-The deploy calls neither `build_docs.py` nor `stage_docs.py`. The renderer writes inline scripts into
+No project is pinned, and promotion refuses the docs of any that would be. The renderer writes inline scripts into
 each page, and `scripts/check_site.py` refuses them, so a site with docs in it does not pass the gate.
 Docs can be published once a check of those scripts and a content policy that names them exist.
 
