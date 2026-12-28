@@ -230,7 +230,9 @@ class StageTest(unittest.TestCase):
             self.assertNotRegex(workflow.read_text(encoding="utf-8"), "stage_docs|_staging")
         pinned = self.work / "projects.toml"
         pin = f'\ndocs_tag = "v1.2.3"\ndocs_commit = "{self.pinned}"\nrelease_tag ='
-        pinned.write_text((ROOT / "projects.toml").read_text(encoding="utf-8").replace("\nrelease_tag =", pin), encoding="utf-8")
+        # The list may hold a pin of its own, and TOML refuses a second one.
+        listed = re.sub(r"(?m)^docs_(tag|commit) = .*\n", "", (ROOT / "projects.toml").read_text(encoding="utf-8"))
+        pinned.write_text(listed.replace("\nrelease_tag =", pin), encoding="utf-8")
         for name, projects in (("today", ROOT / "projects.toml"), ("later", pinned)):
             build.build(ROOT / "src", projects, self.work / name, "/", "https://example.org")
         self.assertEqual(differing(self.work / "today", self.work / "later"), set())
