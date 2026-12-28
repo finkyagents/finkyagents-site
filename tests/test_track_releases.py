@@ -131,7 +131,7 @@ class UpdatesTest(test_release.ReleaseTest):
             self.update(message)
 
     def test_what_no_longer_fits_the_release_shown_is_flagged(self) -> None:
-        for manifest, message in ((["0.2.0"], "serves '0.2.0', not v0.3.0"), (["0.3.0", "^1.95.0"], "VS Code 1.95.*says 1.90"), (["0.3.0", "^1.90.0", False], "the status is")):
+        for manifest, message in ((["0.2.0"], "serves '0.2.0', not v0.3.0"), (["0.3.0", "^1.95.0"], "VS Code .*1[.]95[.]0.*says 1[.]90"), (["0.3.0", "^1.90.1"], "1[.]90[.]1.*says 1[.]90"), (["0.3.0", "^1.90.0", False], "the status is")):
             self.market(*manifest)
             self.update(message)
         self.market("0.3.0")
@@ -151,8 +151,46 @@ class UpdatesTest(test_release.ReleaseTest):
         for shown in ("docs/index.md has no heading 'Guides'", "README.md is not in v0.4.0", "cannot be compared"):
             self.assertIn(shown, self.sent[-1]["body"])
         self.assertIn(b'title = "Guides"', base64.b64decode(self.sent[1]["content"]))
-        self.write(self.text.replace('release_tag = "v0.3.0"', "release_tag = 'v0.3.0'"))
-        self.update("release_tag = and a value in double quotes")
+
+    def test_the_release_shown_is_still_checked_while_a_newer_one_waits(self) -> None:
+        self.release()
+        self.market("0.4.0")
+        self.update("serves '0.4.0', not v0.3.0", writes=3)
+        self.pulls("v0.4.0", "closed")
+        self.assertIn("is closed", self.update("serves '0.4.0', not v0.3.0"))
+
+    def test_a_listed_section_is_looked_up_by_its_fragment(self) -> None:
+        self.commit("# Sample\n\n```sh\n# In short\n```\n\n## In short\n\n## In short\n", "README.md")
+        self.git("tag", "--force", "v0.3.0")
+        text = self.text.replace(self.first, self.git("rev-parse", "HEAD"))
+        for fragment in ("in-short", "in-short-1"):
+            self.write(text.replace("#in-short", f"#{fragment}"))
+            self.update()
+        for fragment in ("short", "sample"):
+            self.write(text.replace("#in-short", f"#{fragment}"))
+            self.update(f"README.md#{fragment} has no heading 'In short'")
+
+    def test_any_way_of_writing_a_string_is_moved_as_it_was_written(self) -> None:
+        second = self.release()
+        text = self.text
+        for old, new in (('release_tag = "v0.3.0"', "release_tag='v0.3.0'"), ('docs_tag = "v0.3.0"', '  "docs_tag"  =  "v0.3.0"'),
+                         (f'docs_commit = "{self.first}"', f'docs_commit = """{self.first}"""')):  # fmt: skip
+            text = text.replace(old, new)
+        self.write(text)
+        self.update(writes=3)
+        self.assertEqual(base64.b64decode(self.sent[1]["content"]).decode(), text.replace("v0.3.0", "v0.4.0").replace(self.first, second))
+
+    def test_an_answer_that_is_no_object_keeps_no_other_project_back(self) -> None:
+        self.release()
+        self.write(self.text.replace("sample", "other") + self.text)
+        self.answers["/repos/example/other/releases/latest"] = (200, "[]")
+        for answer in ("[]", "null", '"0.3.0"'):
+            self.answers[MANIFEST] = (200, answer)
+            self.sent.clear()
+            flags = "\n".join(track_releases.run(self.work / "projects.toml", self.src, self.source, opens=True)[0])
+            self.assertRegex(flags, "other: newer release: .*not a release")
+            self.assertRegex(flags, "sample: Marketplace: .*not a manifest")
+            self.assertEqual(len(self.sent), 3)
 
     def test_a_report_changes_nothing_and_tells_the_next_job(self) -> None:
         with mock.patch.multiple(track_releases, ROOT=self.work, GITHUB=self.source), mock.patch("builtins.print") as printed:
