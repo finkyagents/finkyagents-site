@@ -112,7 +112,7 @@ after a failure the site is as it was. The deploy runs it, and
 A pin is accepted when its release is published, immutable and not a pre-release, its tag leads to
 `docs_commit`, no branch is named like the tag or `<tag>/docs`, and the commit holds `docs/index.md`. A
 `docs_fallback` of a pinned project must pass its check too. A new release, a draft or a dry run changes
-nothing: only an edited pin does. No project is pinned yet, so no docs are published.
+nothing: only an edited pin does.
 
 Without `--staging`, `scripts/check_site.py` refuses a site that holds docs, and with it, it refuses anything
 under `docs/` but the folders of projects that have a trusted build there.

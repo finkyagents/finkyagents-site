@@ -55,15 +55,30 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
 3. Set `docs_fallback` to the release's docs folder, `https://github.com/<repository>/tree/<release_tag>/docs`.
    The build refuses any other address. If the release has no such folder, remove the key; the page then
    has no docs link.
-4. Bring the project's `guides` in line with that release: `/llms.txt` links to each of them at
+4. If the project has a docs pin, set `docs_tag` to the tag and `docs_commit` to the commit it leads to,
+   which this prints:
+
+   ```sh
+   git ls-remote https://github.com/finkyagents/finkydeck-vscode.git 'refs/tags/v1.2.3' 'refs/tags/v1.2.3^{}'
+   ```
+
+   With two lines, take the commit of the one that ends in `^{}`. Then put the docs into a site here, and read
+   them at http://localhost:8000/docs/ before the pull request:
+
+   ```sh
+   uv run --locked python scripts/build.py
+   uv run --locked python scripts/promote_docs.py
+   python3 -m http.server --directory _site
+   ```
+5. Bring the project's `guides` in line with that release: `/llms.txt` links to each of them at
    `release_tag`, or at `docs_tag` while the project has a docs pin. Add the guides that are new in it, take out those that are gone, and keep the
    titles the files have there. A guide that is only on the default branch waits for its release.
-5. Read the project's page against the release: its requirements, steps, limits and quoted names, and its
+6. Read the project's page against the release: its requirements, steps, limits and quoted names, and its
    pictures in `src/assets/img/<slug>/` against the release's `docs/images/`. A picture drawn for the page,
    such as FinkyDeck's task page, is drawn again where the release has changed what it shows.
-6. Run `sh scripts/check.sh` and `uv run --locked python scripts/check_release.py`, then open the card's link and the page's links in a private window to see
+7. Run `sh scripts/check.sh` and `uv run --locked python scripts/check_release.py`, then open the card's link and the page's links in a private window to see
    that they answer without signing in.
-7. Ask for each guide without signing in. Every line must start with `200`:
+8. Ask for each guide without signing in. Every line must start with `200`:
 
    ```sh
    python3 scripts/build.py
