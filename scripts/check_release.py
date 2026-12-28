@@ -57,6 +57,9 @@ def read(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "release-check"})  # noqa: S310  the addresses of a Source
     try:
         with OPENER.open(request, timeout=30) as response:
+            # Another 2xx answer, such as 204, gives a visitor no page.
+            if response.status != 200:
+                raise BuildError(f"{url} answers {response.status}, not 200")
             return response.read()
     except urllib.error.HTTPError as error:
         error.close()

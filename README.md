@@ -79,14 +79,16 @@ A project's `logo` is one image for the card and the page. It is added only once
 
 The docs of a pinned project are built again at every deploy, from the release's commit on GitHub. The
 site keeps no copy of them. So when a project has a docs pin and its release, tag, commit or repository is
-gone, private, renamed or changed, or GitHub does not answer:
+gone, private, renamed or changed, its `docs_fallback` does not answer, or GitHub does not answer:
 
 - **What is deployed stays up**, docs included. A deploy replaces the site only after its build has passed.
 - **Every later deploy fails**, also one that only changes another page. `promote_docs` names the project
   and what is wrong.
 
 If GitHub was only away, or answered 403 or 429 because of its hourly limit, run the failed deploy again.
-Otherwise, in one pull request:
+If only the `docs_fallback` is refused and the pin's release is still there, set `release_tag` and
+`docs_fallback` to a release that is there, or remove `docs_fallback`, and keep the pin. Otherwise, in one
+pull request:
 
 1. Remove `docs_tag` and `docs_commit` from the project in `projects.toml`. Leave `docs_fallback`: the
    project's page links to it.
@@ -98,7 +100,7 @@ Otherwise, in one pull request:
 To take back a docs version that was a mistake, revert the pull request that pinned it. The deploy then
 builds the docs of the release before it, which must still be there.
 
-A project without a pin cannot stop a deploy: the deploy asks nothing about a `docs_fallback`. CI does,
+A project without a pin cannot stop a deploy: the deploy asks nothing about its `docs_fallback`. CI does,
 so an address that stops answering fails the next pull request until the key is corrected or removed.
 
 ## Checks

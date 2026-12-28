@@ -76,8 +76,9 @@ after a failure the site is as it was. The deploy runs it, and
 [the README](../README.md#when-a-release-or-its-repository-goes-away) says what to do when it fails there.
 
 A pin is accepted when its release is published, immutable and not a pre-release, its tag leads to
-`docs_commit`, no branch is named like the tag or `<tag>/docs`, and the commit holds `docs/index.md`. A new
-release, a draft or a dry run changes nothing: only an edited pin does.
+`docs_commit`, no branch is named like the tag or `<tag>/docs`, and the commit holds `docs/index.md`. A
+`docs_fallback` of a pinned project must pass its check too. A new release, a draft or a dry run changes
+nothing: only an edited pin does.
 
 ## Docs are not published yet
 

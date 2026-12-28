@@ -4,7 +4,8 @@
 
 Give it the --base, --site-url and --noindex the site was built with. The steps, for every pin together:
 
-    1. check_release.py's check of the pin: a published, immutable release whose tag is on the commit
+    1. check_release.py's checks of the pinned project: a published, immutable release whose tag is on the
+       commit, and its docs_fallback if it has one
     2. stage_docs.py renders that commit into a folder of its own
     3. the docs are put into a copy of the site, and check_site.py checks that copy as a whole
     4. the copy takes the site's place
@@ -23,15 +24,8 @@ from pathlib import Path
 
 import check_site
 from build import ROOT, BuildError, load_projects
-from check_release import GITHUB, Source, check_pin
+from check_release import GITHUB, Source, check
 from stage_docs import stage
-
-
-def verify(project: dict, source: Source) -> None:
-    try:
-        check_pin(project, source)
-    except BuildError as error:
-        raise BuildError(f"{project['slug']}: {error}") from error
 
 
 def candidate(site: Path, staging: Path, slugs: list[str], copy: Path) -> Path:
@@ -62,14 +56,15 @@ def promote(projects: list[dict], site: Path, base: str, site_url: str, noindex:
         return []
     if not (site / "index.html").is_file():
         raise BuildError(f"{site}: no built site to put the docs into")
-    for project in pinned:
-        verify(project, source)
+    if problems := check(pinned, source):
+        raise BuildError("\n".join(problems))
     slugs = [project["slug"] for project in pinned]
-    # Beside the site, so that the last step only renames folders.
-    with tempfile.TemporaryDirectory(dir=site.parent, prefix=f"{site.name}.") as folder:
+    # The copy is made beside the site, so that the last step only renames folders. The docs are staged
+    # elsewhere: a preview is inside the published folder, where nothing is staged.
+    with tempfile.TemporaryDirectory() as staging, tempfile.TemporaryDirectory(dir=site.parent, prefix=f"{site.name}.") as folder:
         work = Path(folder)
-        stage(pinned, work / "staging", base, site_url, noindex, source.git)
-        new = candidate(site, work / "staging", slugs, work / "site")
+        stage(pinned, Path(staging), base, site_url, noindex, source.git)
+        new = candidate(site, Path(staging), slugs, work / "site")
         if problems := check_site.check(new, base):
             raise BuildError("the site does not pass its check with the docs in it:\n" + "\n".join(problems))
         swap(site, new, work / "old")
