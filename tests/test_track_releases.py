@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import re
+import tomllib
 from unittest import mock
 
 import test_release
@@ -169,6 +170,44 @@ class UpdatesTest(test_release.ReleaseTest):
         for fragment in ("short", "sample"):
             self.write(text.replace("#in-short", f"#{fragment}"))
             self.update(f"README.md#{fragment} has no heading 'In short'")
+
+    def test_fences_and_numbered_fragments_are_read_as_github_reads_them(self) -> None:
+        samples = "````md\n```\n## In short\n```\n````\n\n~~~~\n~~~\n## In short\n~~~~\n\n```a``` is code in a line.\n\n"
+        self.commit(f"# Sample\n\n{samples}## In short\n\n## In short\n\n## In short-1\n\n```\n## Unclosed\n", "README.md")
+        self.git("tag", "--force", "v0.3.0")
+        text = self.text.replace(self.first, self.git("rev-parse", "HEAD"))
+        for title, fragment in (("In short", "in-short"), ("In short", "in-short-1"), ("In short-1", "in-short-1-1")):
+            self.write(text.replace('"In short"', f'"{title}"').replace("#in-short", f"#{fragment}"))
+            self.update()
+        for title, fragment in (("In short", "in-short-2"), ("In short-1", "in-short-1"), ("Unclosed", "unclosed")):
+            self.write(text.replace('"In short"', f'"{title}"').replace("#in-short", f"#{fragment}"))
+            self.update(f"README.md#{fragment} has no heading '{title}'")
+
+    def test_two_spellings_of_one_vs_code_requirement_are_the_same(self) -> None:
+        for engine in ("^1.90.x", ">=1.90.x", " >=1.90.0\n"):
+            self.market("0.3.0", engine)
+            self.update()
+        for engine in ("1.90.x", ">=1.x.x", "^1.90.1"):
+            self.market("0.3.0", engine)
+            self.update("the page says 1[.]90")
+
+    def test_a_string_over_several_lines_is_moved_whole(self) -> None:
+        self.release()
+        for quote in ('"""', "'''"):
+            text = self.text
+            self.write(text.replace('release_tag = "v0.3.0"', f"release_tag = {quote}\nv0.3.0{quote}"))
+            self.update(writes=3)
+            content = base64.b64decode(self.sent[1]["content"]).decode()
+            self.assertEqual(tomllib.loads(content)["project"][0]["release_tag"], "v0.4.0")
+            self.assertIn(f"release_tag = {quote}\nv0.4.0{quote}", content)
+            self.write(text)
+
+    def test_an_edit_that_would_change_anything_else_is_not_proposed(self) -> None:
+        second = self.release()
+        # A line of a string that looks like the assignment, while the assignment itself is in an inline form.
+        summary = 'note = """\nrelease_tag = "v0.3.0"\n"""\n'
+        self.write(self.text.replace('release_tag = "v0.3.0"  # kept\n', f'"release\\u005ftag" = "v0.3.0"\n{summary}'))
+        self.assertIn(second, self.update("could not be proposed: .*projects.toml"))
 
     def test_any_way_of_writing_a_string_is_moved_as_it_was_written(self) -> None:
         second = self.release()
