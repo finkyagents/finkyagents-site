@@ -1,5 +1,7 @@
 """Build the site into _site/: copy the assets, join the partials into the pages, fill the project
 cards and the project pages from projects.toml, and write sitemap.xml, robots.txt and llms.txt.
+The site it builds holds no project docs and links to none. promote_docs.py puts them in, and writes
+the pages again with links to them.
 
     python scripts/build.py                                  the site as served at its own domain
     python scripts/build.py --base /name/ --site-url URL     the same site under a path of another host
@@ -18,6 +20,7 @@ import re
 import shutil
 import sys
 import tomllib
+from collections.abc import Mapping
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -48,6 +51,8 @@ LOGO = re.compile(r"/assets/img/(?:[\w-]+/)*[\w-]+\.(?:svg|png|webp)")
 GUIDE_PATH = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*\.md(#[\w-]+)?", re.ASCII)
 NOINDEX = '<meta name="robots" content="noindex">'
 CHARSET = '<meta charset="utf-8">'
+# The page that lists the hosted docs. It is built only when there are some.
+DOCS_INDEX = "/docs/"
 
 
 class BuildError(Exception):
@@ -168,15 +173,23 @@ def project_values(project: dict) -> dict[str, str]:
     }
 
 
-def page_values(project: dict, partials: dict[str, str]) -> dict[str, str]:
+def page_values(project: dict, partials: dict[str, str], pin: str | None) -> dict[str, str]:
     """What the project's page can name. The release is there only when the project has one, so a page
-    that names a release it does not have stops the build."""
+    that names a release it does not have stops the build. `pin` is the release of its hosted docs."""
     values = {**project_values(project), "docs_link": ""}
     if tag := project.get("release_tag"):
         values |= {"repository": project["repository"], "release_tag": tag, "release_version": tag.removeprefix("v")}
-    if address := project.get("docs_fallback"):
-        values["docs_link"] = fill(partials["docs-link"], {**values, "docs_url": address}).strip()
+    if address := f"{DOCS_INDEX}{project['slug']}/" if pin else project.get("docs_fallback"):
+        shown = {**values, "docs_url": address, "release_tag": pin or project["release_tag"]}
+        values["docs_link"] = fill(partials["docs-link"], shown).strip()
     return values
+
+
+def docs_list(projects: list[dict], partials: dict[str, str], pins: Mapping[str, str]) -> str:
+    """The entries of the docs index: each project with hosted docs, and the release they are of."""
+    hosted = [project for project in projects if project["slug"] in pins]
+    entries = ({**project_values(project), "slug": project["slug"], "docs_tag": pins[project["slug"]]} for project in hosted)
+    return "\n".join(fill(partials["docs-entry"], entry).strip() for entry in entries)
 
 
 def render_cards(template: str, projects: list[dict]) -> str:
@@ -282,13 +295,12 @@ def url_path(relative: Path) -> str:
 def render_page(
     source: str, path: str, partials: dict[str, str], cards: str, values: dict[str, str], base: str, noindex: bool
 ) -> str:
-    page = expand_includes(source, partials).replace("<!-- projects -->", cards)
+    page = fill(expand_includes(source, partials).replace("<!-- projects -->", cards), values)
     page = mark_current(page, path)
     if noindex and NOINDEX not in page:
         if CHARSET not in page:
             raise BuildError(f"{path}: no {CHARSET} to put the preview's noindex after")
         page = page.replace(CHARSET, f"{CHARSET}\n{NOINDEX}", 1)
-    page = fill(page, values)
     page = apply_base(page, base)
     if "<!-- include" in page or "<!-- projects" in page:
         raise BuildError(f"{path}: an include comment was left in the page")
@@ -300,28 +312,48 @@ def sitemap(urls: list[str]) -> str:
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}</urlset>\n'
 
 
+def indexable_docs(out: Path, slug: str, root: str) -> list[str]:
+    """The addresses of a project's hosted pages that do not ask to be left out of search engines."""
+    docs = out / "docs" / slug
+    pages = sorted(path for path in docs.rglob("*.html") if path.is_file() and path != docs / "404.html")
+    return [root + url_path(page.relative_to(out)).removeprefix("/") for page in pages if NOINDEX not in page.read_text(encoding="utf-8")]
+
+
 def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, noindex: bool = False) -> list[str]:
     """Write the whole site to `out` and return the addresses listed in the sitemap."""
     if not (base.startswith("/") and base.endswith("/")):
         raise BuildError("--base must start and end with a slash")
-    site_url = site_url.rstrip("/")
-    noindex = noindex or base != "/"
-    partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
     projects = load_projects(projects_file)
-    cards = render_cards(partials.pop("project-card"), projects)
-    values = {f"/{project['slug']}/": page_values(project, partials) for project in projects}
-
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(src / "assets", out / "assets")
+    return write_pages(src, projects, out, base, site_url, noindex, {})
 
-    listed = []
+
+def write_pages(
+    src: Path, projects: list[dict], out: Path, base: str, site_url: str, noindex: bool, pins: Mapping[str, str]
+) -> list[str]:
+    """Write the site's own pages and the files that list its pages, and return the addresses in the sitemap.
+    `pins` maps a project's slug to the release of its docs, which must be in `out` already: every link to
+    hosted docs, and the page that lists them, is written for these projects and no other."""
+    root = f"{site_url.rstrip('/')}{base}"
+    noindex = noindex or base != "/"
+    partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
+    cards = render_cards(partials.pop("project-card"), projects)
+    values = {f"/{project['slug']}/": page_values(project, partials, pins.get(project["slug"])) for project in projects}
+    if pins:
+        values[DOCS_INDEX] = {"docs_list": docs_list(projects, partials, pins)}
+
+    listed = [address for slug in pins for address in indexable_docs(out, slug, root)]
     for source in sorted((src / "pages").rglob("*.html")):
         relative = source.relative_to(src / "pages")
         path = url_path(relative)
-        address = f"{site_url}{base}{path.removeprefix('/')}"
+        if path == DOCS_INDEX and not pins:
+            continue
+        address = root + path.removeprefix("/")
         try:
-            text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), "canonical": address}
+            shared = {"canonical": address, "docs_index": DOCS_INDEX if pins else "#"}
+            text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), **shared}
             page = render_page(text, path, partials, cards, filled, base, noindex)
         except BuildError as error:
             raise BuildError(f"{relative}: {error}") from error
@@ -332,9 +364,9 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
             listed.append(address)
 
     (out / "sitemap.xml").write_text(sitemap(listed), encoding="utf-8")
-    robots = f"User-agent: *\nAllow: /\n\nSitemap: {site_url}{base}sitemap.xml\n"
+    robots = f"User-agent: *\nAllow: /\n\nSitemap: {root}sitemap.xml\n"
     (out / "robots.txt").write_text(robots, encoding="utf-8")
-    llms.write(out, projects, base)
+    llms.write(out, projects, base, pins)
     return listed
 
 

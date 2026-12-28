@@ -1,9 +1,9 @@
 """Write the site's llms.txt: a short Markdown index, for agents, of the pages and guides that are published.
 
 The build calls write() with no pins, so each project's guides are linked at its release_tag on GitHub.
-Whoever puts docs into the built site calls write() again with a pin for each of those projects, the
-release its docs were taken from. The project's guides then lead to its pages under docs/<project>/,
-and the project gets an index of its own there.
+Once docs are in the built site it is called again with a pin for each of those projects, the release its
+docs were taken from. The project's guides then lead to its pages under docs/<project>/, the project gets
+an index of its own there, and the page that lists the docs is named beside the home page.
 
 Run as a script, it prints the addresses of the guides on GitHub at each project's docs_tag, which the
 indexes link once that project's docs are in the site:
@@ -73,7 +73,8 @@ def join(*blocks: str) -> str:
 def write(site: Path, projects: list[dict], base: str, pins: Mapping[str, str] | None = None) -> None:
     """Write llms.txt at the root of a built site and in the docs of each pinned project. `pins` maps a
     project's slug to the release its docs were built from; it has no effect until they are built."""
-    sections = [f"## Site\n\n- [Home]({base})"]
+    listed = f"\n- [Documentation]({base}docs/)" if (site / "docs" / "index.html").is_file() else ""
+    sections = [f"## Site\n\n- [Home]({base}){listed}"]
     for project in projects:
         slug, name, summary = project["slug"], project["name"], approved_summary(project)
         docs = site / "docs" / slug

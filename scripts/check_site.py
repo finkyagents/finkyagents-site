@@ -7,16 +7,19 @@ and one <h1>, every image has an alt text and valid srcset descriptors, and noth
 scripted inline (the content policy forbids it).
 Links: a link, a poster or a srcset image that starts at the root must name a file or folder of the
 site, and an anchor must name an id on the page it points to. The Markdown links of each llms.txt are
-held to the same. Links to other hosts are not followed.
+held to the same. Links to other hosts are not followed. Each address in the sitemap must be a page of
+the site that does not ask to be left out of search engines.
 Docs: the renderer writes scripts into the pages under docs/<project>/. With --staging, the folder
 stage_docs.py wrote, each project's docs are compared with their trusted build there, scripts included.
-Anything else under docs/, a folder without a trusted build or a loose file, is refused. Every other rule holds for docs too, and no other
-page may have an inline script.
+Anything else under docs/, a folder without a trusted build or a loose file, is refused, but for
+docs/index.html, a page of the site's own. Every other rule holds for docs too, and no other page may have
+an inline script.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import math
 import re
 import sys
@@ -29,6 +32,7 @@ from build import CANDIDATE
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 SVG_SHAPES = {"path", "circle", "rect", "line", "polyline", "polygon", "ellipse"}  # written without an end tag
+SITEMAP_ADDRESS = re.compile(r"<loc>([^<]*)</loc>")
 MARKDOWN_LINK = re.compile(r"\]\(([^()\s]+)\)")
 # A width in pixels or a pixel density, with numbers as HTML writes them: ASCII digits only.
 DESCRIPTOR = re.compile(r"0*[1-9][0-9]*w|([0-9]+|[0-9]*\.[0-9]+)([eE][+-]?[0-9]+)?x")
@@ -89,6 +93,7 @@ class Page(HTMLParser):
         self.links: list[str] = []
         self.counts = {"<h1> elements": 0, "<title> elements in <head>": 0}
         self.lang = False
+        self.noindex = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
@@ -96,6 +101,8 @@ class Page(HTMLParser):
         self.count(tag)
         if tag == "html" and values.get("lang"):
             self.lang = True
+        if tag == "meta" and values.get("name") == "robots" and "noindex" in (values.get("content") or ""):
+            self.noindex = True
         if tag == "img" and "alt" not in values:
             self.problems.append(f"line {line}: <img> without alt")
         self.problems += [f"line {line}: {problem}" for problem in inline_code(tag, values) if not (self.compared and problem == "inline script")]
@@ -191,10 +198,25 @@ def link_problems(site: Path, base: str, pages: dict[Path, Page], source: Path, 
     return problems
 
 
+def sitemap_problems(site: Path, base: str, pages: dict[Path, Page]) -> list[str]:
+    """The addresses of the sitemap that a search engine should not be sent to."""
+    source = site / "sitemap.xml"
+    problems = []
+    for address in SITEMAP_ADDRESS.findall(source.read_text(encoding="utf-8")) if source.is_file() else []:
+        target, _ = resolve(site, base, source, urlsplit(html.unescape(address)).path)
+        page = pages.get(target) if target else None
+        if page is None:
+            problems.append(f"sitemap.xml: {address} leads nowhere")
+        elif page.noindex:
+            problems.append(f"sitemap.xml: {address} asks not to be indexed")
+    return problems
+
+
 def docs_problems(site: Path, docs: dict[Path, Path]) -> list[str]:
     """What each project's docs add to their trusted build. Anything else under docs/ is not looked at by
     anything that knows what docs may hold."""
-    unmatched = sorted(path for path in site.glob("docs/*") if path not in docs)
+    index = site / "docs" / "index.html"
+    unmatched = sorted(path for path in site.glob("docs/*") if path not in docs and not (path == index and path.is_file()))
     problems = [f"docs/{path.name}: {'no trusted build' if path.is_dir() else 'not in the docs of a project'}" for path in unmatched]
     return problems + [f"docs/{folder.name}/{problem}" for folder, trusted in docs.items() for problem in check_docs.check(folder, trusted)]
 
@@ -205,7 +227,7 @@ def check(site: Path, base: str, staging: Path | None = None) -> list[str]:
         return [f"{path.relative_to(site).as_posix()}: a symbolic link" for path in links]
     docs = {site / "docs" / folder.parent.name: folder for folder in sorted(staging.glob("*/trusted"))} if staging else {}
     pages = {path: parse(path, any(path.is_relative_to(folder) for folder in docs)) for path in sorted(site.rglob("*.html")) if path.is_file()}
-    problems = docs_problems(site, docs)
+    problems = docs_problems(site, docs) + sitemap_problems(site, base, pages)
     for path, page in pages.items():
         name = path.relative_to(site).as_posix()
         problems += [f"{name}: {problem}" for problem in page.problems]
