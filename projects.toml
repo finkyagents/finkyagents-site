@@ -13,7 +13,8 @@
 #   docs_tag    the release the hosted docs are taken from, and
 #   docs_commit the full ID of that release's commit, the only one the docs are read from; both or neither.
 #               scripts/check_release.py checks them against the release, and the README says how to take
-#               them out again. The site cannot hold docs yet
+#               them out again. Every link to the hosted docs comes from these keys, and leads to
+#               docs_fallback without them
 #   logo        a released, square image of this site, shown beside the name on the card and page; optional
 #   guides      Markdown files of the repository as of release_tag, for /llms.txt: each has the title the
 #               file or its section has there, and a path, with #heading for a section. List only what

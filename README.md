@@ -5,7 +5,8 @@ The source of [finkyagents.ai](https://finkyagents.ai), the home of the Finky op
 Plain HTML, CSS and one small JavaScript file. A standard-library Python script joins the shared
 header and footer into each page; there is no framework and no package to install for the site itself.
 Project docs have a theme of their own, rendered by Zensical; see [docs-theme](docs-theme/README.md).
-They are not part of the published site yet.
+They join the published site once a project pins a release for them; see
+[Where the docs links lead](#where-the-docs-links-lead).
 
 ## Build and preview
 
@@ -79,6 +80,27 @@ asks not to be indexed for as long as it holds the `noindex` line; taking that o
 
 A project's `logo` is one image for the card and the page. It is added only once a release holds it.
 
+## Where the docs links lead
+
+No page holds an address of hosted docs. `build.py` writes a site without any, and `promote_docs.py`
+writes the pages again once it has put the verified docs in, so a link is there only when its page is:
+
+| Place | No project has a docs pin | At least one has |
+|---|---|---|
+| "Docs" in the header and footer | `#`, a placeholder | `/docs/` |
+| `/docs/` | Not built: the site's not-found page answers | Lists each project with a pin, and its `docs_tag` |
+| `/llms.txt` | Guides at `release_tag` on GitHub | Names `/docs/` too |
+| `/sitemap.xml` | No docs | The docs pages, unless they ask not to be indexed |
+
+The rest follows each project's own pin. With one, the docs link of its page leads to `/docs/<slug>/`, and
+its guides in `/llms.txt` and `/docs/<slug>/llms.txt` lead there too, and both list every other page of its
+docs by the page's heading. A guide of a page or section that the pinned release lacks is left out. Without a
+pin, the docs link of its page and the documentation entry in `/llms.txt` lead to `docs_fallback`, or are left
+out when there is none, and its guides stay on GitHub.
+
+`/docs/<slug>/` always holds the release of the pin; earlier ones are read at their tag on GitHub, where
+each docs page links to its own.
+
 ## When a release or its repository goes away
 
 The docs of a pinned project are built again at every deploy, from the release's commit on GitHub. The
@@ -103,7 +125,8 @@ deployed `/llms.txt` still links the guides at `docs_tag`. Otherwise, in one pul
    then has no docs link. When you set `release_tag`, follow the steps in
    [Moving a project to a new release](#moving-a-project-to-a-new-release), which bring the guide links in
    line with that release and check them.
-3. Merge. The site is deployed again without that project's docs.
+3. Merge. The site is deployed again without that project's docs, and its links are the ones it has
+   [without a pin](#where-the-docs-links-lead).
 
 To take back a docs version that was a mistake, revert the pull request that pinned it. The deploy then
 builds the docs of the release before it, which must still be there.

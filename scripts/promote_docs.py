@@ -9,8 +9,9 @@ Give it the --base, --site-url and --noindex the site was built with. The steps,
     2. stage_docs.py renders that commit into a folder of its own, beside a trusted build without the
        project's text, and refuses docs that add anything that runs to it; each page gets a content policy
        that names the scripts of its trusted page
-    3. the docs are put into a copy of the site; llms.py rewrites the indexes for the release of the docs,
-       and check_site.py checks that copy as a whole, its docs against their trusted build
+    3. the docs are put into a copy of the site; build.py writes the site's own pages, sitemap and indexes
+       again, now with links to these docs, and check_site.py checks that copy as a whole, its docs against
+       their trusted build
     4. the copy takes the site's place
 
 A failure at any step leaves the site as it was. With no pin the site is left alone and nothing is asked
@@ -26,19 +27,21 @@ import tempfile
 from pathlib import Path
 
 import check_site
-import llms
-from build import ROOT, BuildError, load_projects
+from build import ROOT, BuildError, load_projects, write_pages
 from check_release import GITHUB, Source, check
 from stage_docs import stage
 
 
 def candidate(site: Path, staging: Path, slugs: list[str], copy: Path) -> Path:
-    """A copy of the site with the staged docs in it. Its indexes are still the ones of the site."""
+    """A copy of the site with the staged docs in it. Its pages are still the ones of the site."""
     shutil.copytree(site, copy)
     for slug in slugs:
         if not (staging / slug / "site" / "index.html").is_file():
             raise BuildError(f"{slug}: the rendered docs have no index.html")
         shutil.rmtree(copy / "docs" / slug, ignore_errors=True)
+        # The site has one sitemap. The renderer's own also lists pages that ask not to be indexed.
+        for part in ("site", "trusted"):
+            (staging / slug / part / "sitemap.xml").unlink(missing_ok=True)
         shutil.copytree(staging / slug / "site", copy / "docs" / slug)
     return copy
 
@@ -53,7 +56,9 @@ def swap(site: Path, new: Path, old: Path) -> None:
         raise
 
 
-def promote(projects: list[dict], site: Path, base: str, site_url: str, noindex: bool = False, source: Source = GITHUB) -> list[str]:
+def promote(
+    projects: list[dict], site: Path, base: str, site_url: str, noindex: bool = False, source: Source = GITHUB, src: Path = ROOT / "src"
+) -> list[str]:
     """Promote the docs of every pinned project, or none. Returns the slugs of the projects."""
     pinned = [project for project in projects if "docs_commit" in project]
     if not pinned:
@@ -69,7 +74,7 @@ def promote(projects: list[dict], site: Path, base: str, site_url: str, noindex:
         work = Path(folder)
         stage(pinned, Path(staging), base, site_url, noindex, source.git)
         new = candidate(site, Path(staging), slugs, work / "site")
-        llms.write(new, projects, base, {project["slug"]: project["docs_tag"] for project in pinned})
+        write_pages(src, projects, new, base, site_url, noindex, {project["slug"]: project["docs_tag"] for project in pinned})
         for slug in slugs:
             # The index is the site's own too, so the comparison of the docs expects this very file.
             shutil.copyfile(new / "docs" / slug / "llms.txt", Path(staging) / slug / "trusted" / "llms.txt")
