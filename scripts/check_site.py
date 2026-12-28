@@ -200,8 +200,11 @@ def docs_problems(site: Path, docs: dict[Path, Path]) -> list[str]:
 
 
 def check(site: Path, base: str, staging: Path | None = None) -> list[str]:
+    # The search for pages does not follow a linked folder, so what it holds would go unchecked.
+    if links := [path for path in (site / "docs", *sorted(site.glob("docs/*"))) if path.is_symlink()]:
+        return [f"{path.relative_to(site).as_posix()}: a symbolic link" for path in links]
     docs = {site / "docs" / folder.parent.name: folder for folder in sorted(staging.glob("*/trusted"))} if staging else {}
-    pages = {path: parse(path, any(path.is_relative_to(folder) for folder in docs)) for path in sorted(site.rglob("*.html"))}
+    pages = {path: parse(path, any(path.is_relative_to(folder) for folder in docs)) for path in sorted(site.rglob("*.html")) if path.is_file()}
     problems = docs_problems(site, docs)
     for path, page in pages.items():
         name = path.relative_to(site).as_posix()

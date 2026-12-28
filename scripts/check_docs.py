@@ -49,11 +49,11 @@ TEXT = {
     "pre", "q", "s", "samp", "small", "source", "span", "strong", "sub", "summary", "sup", "table",
     "tbody", "td", "tfoot", "th", "thead", "tr", "u", "ul", "var",
 }
-ADDRESSES = {"href", "src", "srcset", "cite", "action", "formaction", "poster", "background"}
+ADDRESSES = {"href", "src", "srcset", "cite", "action", "formaction", "poster", "background", "xlink:href"}
 SCHEMES = {"http", "https", "mailto"}
 # Strict on purpose: where browsers repair markup, this reader and a browser could see different elements. So a
 # value is quoted and holds no "<", and a comment ends in one way and cannot close the <noscript> around it.
-ATTRIBUTE = r"""[ \t\n\f\r]+([a-z][\w:.-]*)(?:=("[^"<]*"|'[^'<]*'))?"""
+ATTRIBUTE = r"""[ \t\n\f\r]+([a-z][\w:.-]*)(?:[ \t\n\f\r]*=[ \t\n\f\r]*("[^"<]*"|'[^'<]*'))?"""
 TOKEN = re.compile(
     r"[^<]+|<!--(?!-?>)(?:(?!--!?>|</noscript).)*-->"
     rf"|<(?P<name>!doctype|/?[a-z][a-z0-9]*)(?P<attributes>(?:{ATTRIBUTE})*)[ \t\n\f\r]*/?>",
@@ -222,7 +222,8 @@ def with_policy(page: str, content: str) -> str:
 
 def write_policies(docs: Path, trusted: Path) -> None:
     """Put the policy of each trusted page into it and into the page of the docs, before all it covers."""
-    for twin in trusted.rglob("*.html"):
+    # A folder of guides may be named like a page.
+    for twin in (path for path in trusted.rglob("*.html") if path.is_file()):
         content = policy(twin.read_text(encoding="utf-8"))
         for page in (twin, docs / twin.relative_to(trusted)):
             page.write_text(with_policy(page.read_text(encoding="utf-8"), content), encoding="utf-8")
