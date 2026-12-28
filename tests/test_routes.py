@@ -28,6 +28,38 @@ PAGE = """<!doctype html>
 
 
 HERO = [("Projects", "#projects"), ("GitHub", "https://github.com/finkyagents")]
+# The Markdown of the FinkyDeck release that is listed: each file's heading, then those of its sections. This
+# and the addresses below are written out, not read from projects.toml, so that a wrong path there is noticed.
+RELEASED = {
+    "docs/getting-started.md": ("Get started",),
+    "docs/getting-started/agent-assisted-setup.md": ("Set up with an agent's help",),
+    "docs/first-task.md": ("Your first development task",),
+    "docs/board.md": ("The board",),
+    "docs/workflows.md": ("Workflows",),
+    "docs/public-private.md": ("Public code, private issues",),
+    "docs/privacy.md": ("What FinkyDeck sends where",),
+    "docs/settings.md": ("Settings", "Workflows, models and effort", "Which model and effort runs", "Skills from outside the repository"),
+    "docs/api.md": ("The deck's API",),
+    "vscode/README.md": ("FinkyDeck", "Troubleshooting"),
+    "SECURITY.md": ("Security policy",),
+}
+# Where each listed guide is in the hosted docs, below /docs/finkydeck/.
+HOSTED = {
+    "Get started": "getting-started/",
+    "Set up with an agent's help": "getting-started/agent-assisted-setup/",
+    "Your first development task": "first-task/",
+    "The board": "board/",
+    "Workflows": "workflows/",
+    "Public code, private issues": "public-private/",
+    "What FinkyDeck sends where": "privacy/",
+    "Settings": "settings/",
+    "Workflows, models and effort": "settings/#workflows-models-and-effort",
+    "Which model and effort runs": "settings/#which-model-and-effort-runs",
+    "Skills from outside the repository": "settings/#skills-from-outside-the-repository",
+    "The deck's API": "api/",
+}
+# The listed guides that the hosted docs do not hold, as files of the repository at the pinned release.
+ON_GITHUB = {"Troubleshooting": "vscode/README.md#troubleshooting", "Security policy": "SECURITY.md"}
 
 
 def entry(project: dict) -> str:
@@ -171,13 +203,9 @@ class RoutesTest(test_release.ReleaseTest):
         project = next(project for project in build.load_projects(ROOT / "projects.toml") if project["slug"] == "finkydeck")
         if "docs_tag" not in project:
             self.skipTest("FinkyDeck has no docs pin")
-        headings: dict[str, list[str]] = {}
-        for guide in project["guides"]:
-            path, _, anchor = guide["path"].partition("#")
-            headings.setdefault(path, []).extend([f"## {anchor.replace('-', ' ')}"] if anchor else [])
-        for path, sections in headings.items():
+        for path, (title, *sections) in RELEASED.items():
             (self.repository / path).parent.mkdir(parents=True, exist_ok=True)
-            self.commit("\n\n".join(["# Guide", *sections]) + "\n", path)
+            self.commit("\n\n".join([f"# {title}", *(f"## {section}" for section in sections)]) + "\n", path)
         for tag in {project["docs_tag"], project["release_tag"]}:
             self.git("tag", "--force", tag)
             self.publish(tag)
@@ -188,15 +216,17 @@ class RoutesTest(test_release.ReleaseTest):
     def test_the_listed_pin_hosts_every_guide_and_can_be_taken_out(self) -> None:
         project = self.listed()
         unpinned = {key: value for key, value in project.items() if key not in ("docs_tag", "docs_commit")}
-        guides = [guide["title"] for guide in project["guides"] if guide["path"].startswith("docs/")]
+        raw = f"https://raw.githubusercontent.com/{project['repository']}/refs/tags/{project['docs_tag']}/"
+        outside = {title: raw + path for title, path in ON_GITHUB.items()}
         for base in ("/", "/preview/"):
             with self.subTest(base):
                 before = self.deploy(base, unpinned)
                 files = self.deploy(base, project, renderer=True)
                 self.assertIn((f"Guides for {project['docs_tag']}", f"{base}docs/finkydeck/"), self.links("finkydeck/index.html", "main"))
+                expected = {title: f"{base}docs/finkydeck/{route}" for title, route in HOSTED.items()} | outside
                 for name in ("llms.txt", "docs/finkydeck/llms.txt"):
-                    for title in guides:
-                        self.assertIn(f"- [{title}]({base}docs/finkydeck/", files[name].decode(), name)
+                    links = dict(re.findall(r"(?m)^- \[(.*)\]\((.*)\)$", files[name].decode()))
+                    self.assertEqual({guide["title"]: links.get(guide["title"]) for guide in project["guides"]}, expected, name)
                 self.assertEqual(self.deploy(base, unpinned), before)
                 self.assertEqual([name for name in before if name.startswith("docs/")], [])
                 self.assertEqual([name for name, content in before.items() if f"{base}docs/finkydeck/".encode() in content], [])
