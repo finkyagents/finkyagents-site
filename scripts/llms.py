@@ -77,9 +77,11 @@ class Rendered(HTMLParser):
 
 
 def link_text(text: str) -> str:
-    """The text on one line, read as written: unable to end its link, to start another or to be HTML."""
-    # Entities for these: not every Markdown renderer takes a backslash before "<".
+    """The text on one line, read as written: unable to end its link, to start another, to be HTML or code."""
+    # Entities for these: not every Markdown renderer takes a backslash before "<", and a code span
+    # would show the entities inside it as they are spelled.
     text = re.sub(r"&(?=#?\w+;)", "&amp;", " ".join(text.split())).replace("<", "&lt;").replace(">", "&gt;")
+    text = text.replace("`", "&#96;")
     return re.sub(r"[\[\]\\]|(?<=\])\(", r"\\\g<0>", text)
 
 
