@@ -108,7 +108,7 @@ uv run --locked python scripts/check_live.py https://finkyagents.ai/
 
 It must end with `sitemap checked`. The sitemap may list nothing but those addresses and the guides under a
 docs address among them. Every listed page must answer `200` without a redirect, name itself as canonical
-and not ask to be left out, and an `og:image` must be on the site and answer `200`. It prints each page's
+and not ask to be left out, and an `og:image` must be on the site and answer `200` with a PNG. It prints each page's
 description and `og:` tags to read.
 
 A shared link shows a page's `og:` tags, whether or not the page is indexed. The description repeats the

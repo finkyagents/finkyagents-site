@@ -1,10 +1,6 @@
 """Check the deployed site's sitemap, the pages it lists and their share images, signed out.
 
-    python scripts/check_live.py [ADDRESS ...]
-
-Each ADDRESS is a page the sitemap must list. It may list nothing else, except the guides under a docs
-address among them. Every listed page must answer 200 without a redirect, name itself as canonical in its
-head and not ask to be left out. An image it offers to shared links must be a PNG on the site and answer 200.
+    python scripts/check_live.py [ADDRESS ...]   the pages to list, beside guides under a docs address
 """
 
 from __future__ import annotations

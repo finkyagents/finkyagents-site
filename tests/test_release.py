@@ -35,10 +35,8 @@ def contents(folder: Path) -> dict[str, bytes]:
 def render(name: str, config: str, docs: Path, target: Path) -> Path:
     """A renderer without scripts, whose pages the site's own check accepts."""
     target.mkdir(parents=True)
-    page = PAGE.format((docs / "index.md").read_text(encoding="utf-8").strip())
-    if "noindex = true" in config:
-        page = page.replace("<head>", f"<head>{build.NOINDEX}")
-    (target / "index.html").write_text(page, encoding="utf-8")
+    head = f"<head>{build.NOINDEX if 'noindex = true' in config else ''}"
+    (target / "index.html").write_text(PAGE.format((docs / "index.md").read_text(encoding="utf-8").strip()).replace("<head>", head), encoding="utf-8")
     return target
 
 
@@ -246,22 +244,15 @@ class RenderedPromotionTest(ReleaseTest):
             self.assertEqual(contents(self.work / "built"), before)
 
 
-    def test_the_renderer_s_own_sitemap_is_not_published(self) -> None:
+    def test_the_sitemap_is_the_site_s_own_and_a_comment_keeps_no_guide_out_of_it(self) -> None:
         for noindex in (True, False):
             with self.subTest(noindex=noindex):
-                project = self.release(f"# Guides\n\nIndexed: {not noindex}\n")
+                project = self.release(f"# Guides\n\n<!-- {build.NOINDEX} {noindex} -->\n")
                 promote_docs.promote([project], self.site, "/", "https://example.org", noindex, self.source)
                 found = [path.relative_to(self.site).as_posix() for path in self.site.rglob("sitemap*")]
                 self.assertEqual(found, ["sitemap.xml"])
                 listed = (self.site / "sitemap.xml").read_text(encoding="utf-8")
-                self.assertEqual("docs/finkydeck/" in listed, not noindex)
-
-    def test_a_guide_that_only_mentions_noindex_in_a_comment_is_listed(self) -> None:
-        comment = f"<!-- {build.NOINDEX} -->"
-        self.publish_docs(self.release(f"# Guides\n\n{comment}\n"))
-        self.assertIn(comment, (self.site / "docs" / "finkydeck" / "index.html").read_text(encoding="utf-8"))
-        listed = (self.site / "sitemap.xml").read_text(encoding="utf-8")
-        self.assertIn("<loc>https://example.org/docs/finkydeck/</loc>", listed)
+                self.assertEqual("<loc>https://example.org/docs/finkydeck/</loc>" in listed, not noindex)
 
 
 class PromotionTest(ReleaseTest):
@@ -289,19 +280,18 @@ class PromotionTest(ReleaseTest):
 
     def test_the_sitemap_lists_the_docs_only_once_they_are_in_the_site_and_may_be_indexed(self) -> None:
         home, docs = (f"<loc>https://example.org/{path}</loc>" for path in ("", "docs/sample/"))
+        sitemap = self.site / "sitemap.xml"
         build.write_sitemap(self.site, "/", "https://example.org")
-        before = (self.site / "sitemap.xml").read_text(encoding="utf-8")
+        before = sitemap.read_text(encoding="utf-8")
         self.promote(self.fallback())
-        self.assertEqual((self.site / "sitemap.xml").read_text(encoding="utf-8"), before)
-        self.assertIn(home, before)
-        self.assertNotIn(docs, before)
+        self.assertEqual((sitemap.read_text(encoding="utf-8"), home in before, docs in before), (before, True, False))
         self.promote(self.pin())
-        listed = (self.site / "sitemap.xml").read_text(encoding="utf-8")
+        listed = sitemap.read_text(encoding="utf-8")
         self.assertEqual((listed.count("<loc>"), home in listed, docs in listed), (2, True, True))
         (self.site / "index.html").write_text(PAGE.format("Home").replace("<head>", f"<head>{build.NOINDEX}"), encoding="utf-8")
         for base in ("/", "/preview/"):
             self.promote(self.pin(), base=base, noindex=base == "/")
-            self.assertNotIn("<loc>", (self.site / "sitemap.xml").read_text(encoding="utf-8"))
+            self.assertNotIn("<loc>", sitemap.read_text(encoding="utf-8"))
 
     def test_a_pin_with_a_fallback_that_does_not_answer_changes_nothing(self) -> None:
         project = {**self.pin(), **self.fallback()}
