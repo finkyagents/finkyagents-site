@@ -174,7 +174,7 @@ class IdentityTest(ReleaseTest):
             self.refuse("no docs folder", self.fallback(tag))
 
     def test_the_address_must_answer_by_itself(self) -> None:
-        for status in (404, 301, 500):
+        for status in (204, 404, 301, 500):
             self.answers["/example/sample/tree/v0.3.0/docs"] = (status, "/elsewhere")
             self.refuse(f"tree/v0.3.0/docs answers {status}", self.fallback())
         self.assertNotIn("/elsewhere", [path for path, _ in self.asked])
@@ -206,6 +206,20 @@ class PromotionTest(ReleaseTest):
         self.promote(self.pin())
         page = PAGE.format("Guides of 0.3.0").encode()
         self.assertEqual(contents(self.work / "built"), {"_site/index.html": PAGE.format("Home").encode(), "_site/docs/sample/index.html": page})
+
+    def test_a_pin_with_a_fallback_that_does_not_answer_changes_nothing(self) -> None:
+        project = {**self.pin(), **self.fallback()}
+        self.promote(project)
+        self.answers["/example/sample/tree/v0.3.0/docs"] = (404, "")
+        self.refuse_promotion("^sample: docs_fallback: .*answers 404", project)
+
+    def test_a_site_under_the_published_folder_takes_the_docs(self) -> None:
+        self.site = self.site / "preview"
+        self.site.mkdir()
+        (self.site / "index.html").write_text(PAGE.format("Home"), encoding="utf-8")
+        with mock.patch.object(stage_docs, "ROOT", self.work / "built"):
+            self.assertEqual(self.promote(self.pin()), ["sample"])
+        self.assertEqual(set(contents(self.work / "built")), {"_site/index.html", "_site/preview/index.html", "_site/preview/docs/sample/index.html"})
 
     def test_a_failure_leaves_the_site_as_it_was(self) -> None:
         self.promote(self.pin())
