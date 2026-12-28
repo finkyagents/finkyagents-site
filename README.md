@@ -53,7 +53,8 @@ from `docs_fallback`. Nothing follows new releases by itself. After a project pu
    such as `v1.2.3`, so a branch name or a pre-release tag cannot be linked.
 3. Set `docs_fallback` to the release's docs folder, `https://github.com/<repository>/tree/<release_tag>/docs`,
    only if the release passes the fallback's checks: published, immutable, not a pre-release, with a docs folder,
-   and no branch named like its tag, or like the tag followed by `/docs`. The build refuses any other address.
+   and no branch named like its tag, or like the tag followed by `/docs`. The address itself also answers `200`
+   to a signed-out visitor, without a redirect. The build refuses any other address.
    Otherwise remove the key; the page then has no docs link, unless the project has a docs pin, whose hosted
    docs it links to.
 4. If the project has a docs pin, decide whether the hosted docs move to this release. They move only to a
