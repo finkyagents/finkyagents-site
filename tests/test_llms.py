@@ -1,3 +1,4 @@
+import html
 import os
 import re
 import shutil
@@ -8,6 +9,8 @@ import textwrap
 import unittest
 from collections.abc import Mapping
 from pathlib import Path
+
+import markdown
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -127,6 +130,16 @@ class LlmsTest(unittest.TestCase):
         entry = "- [Set &lt;project&gt; at &lt;https://x.test&gt; & keep &amp;lt;](/docs/one/guide/ports/)\n"
         self.assertIn(entry, index)
         self.assertIn(entry, self.site.read("docs/one/llms.txt"))
+
+    def test_a_heading_with_backticks_reads_as_written_once_rendered(self) -> None:
+        for heading in ("Set `<project>` up", "Run ``a & b`` with \\` and `"):
+            with self.subTest(heading):
+                built = {**BUILT, "guide/ports/": f"<h1>{html.escape(heading)}</h1>"}
+                index = self.index(ONE, pins={"one": "v1.3.0"}, built=built)
+                line = next(line for line in index.splitlines() if line.endswith("](/docs/one/guide/ports/)"))
+                rendered = markdown.markdown(line.removeprefix("- "))
+                self.assertEqual(rendered.count("<"), 4, rendered)  # a paragraph and its link, nothing inside
+                self.assertEqual(html.unescape(re.sub(r"<[^>]+>", "", rendered)), heading)
 
     def test_a_section_the_built_page_lacks_leaves_the_page_listed(self) -> None:
         built = {**BUILT, "settings/": "<h1>Settings</h1>"}
