@@ -22,6 +22,7 @@ import sys
 import tempfile
 import tomllib
 from collections import Counter
+from functools import partial
 from pathlib import Path
 
 from build import RELEASE_TAG, ROOT, BuildError, fill, load_projects
@@ -80,7 +81,7 @@ def sections(text: str) -> dict[str, str]:
     found, seen = {}, Counter()
     # A line in a code block is no heading. The block ends at a fence of its own character and at least its
     # length, or with the file.
-    fenced = r"(?ms)^ {0,3}(?=(?:```[^`\n]*$|~~~))((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\Z)"
+    fenced = r"(?ms)^ {0,3}(?=(?:```+[^`\n]*$|~~~))((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\Z)"
     for title in re.findall(r"(?m)^#+ +(.+?)\s*$", re.sub(fenced, "", text)):
         title = title.replace("`", "")
         fragment = numbered = re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
@@ -119,11 +120,10 @@ def marketplace_differences(project: dict, tag: str, src: Path, source: Source) 
         found.append(f"the Marketplace serves {served!r}, not {tag}")
     engines, stated = manifest.get("engines"), re.search(r"VS Code (\d+\.\d+(\.\d+)?) or later", text)
     needed = engines.get("vscode") if isinstance(engines, dict) else None
-    # VS Code ignores space around a range, and reads "x" for the patch number after ^ or >= as 0.
-    if isinstance(needed, str):
-        needed = re.sub(r"^([\^>].*)\.x$", r"\1.0", needed.strip())
     # "Or later" is a lowest version and nothing else: any other range leaves some of those versions out.
-    if stated and needed not in [f"{sign}{stated[1]}{'' if stated[2] else '.0'}" for sign in ("^", ">=")]:
+    # VS Code ignores space around a range, reads each number in base 10, and "x" for the patch number as 0.
+    floor = re.fullmatch(r"(?:\^|>=)(\d+)\.(\d+)\.(\d+|x)", needed.strip()) if isinstance(needed, str) else None
+    if stated and (not floor or version(".".join(floor.groups()).replace("x", "0")) != (*version(stated[1]), 0)[:3]):
         found.append(f"the extension needs VS Code {needed!r}, and the page says {stated[1]} or later")
     if (project["status"] == "preview") != (manifest.get("preview") is True):
         found.append(f"the status is {project['status']!r}, and the extension has preview {manifest.get('preview')!r}")
@@ -192,11 +192,13 @@ def edited(text: str, slug: str, keys: dict[str, str]) -> str:
         # line break that may follow three of them.
         assignment = rf"""(?m)^([ \t]*(["']?){key}\2[ \t]*=[ \t]*)((\"\"\"|'''|"|')\n?)(?s:.*?)\4"""
         entries[at] = re.sub(assignment, rf"\g<1>\g<3>{value}\g<4>", entries[at], count=1)
-    wanted = tomllib.loads(text)
+    # Floats are compared as they are written, since nan is not equal to itself.
+    parsed = partial(tomllib.loads, parse_float=str)
+    wanted = parsed(text)
     next(project for project in wanted["project"] if project.get("slug") == slug).update(keys)
     result = "".join(entries)
     try:
-        if tomllib.loads(result) == wanted:
+        if parsed(result) == wanted:
             return result
     except tomllib.TOMLDecodeError:
         pass
