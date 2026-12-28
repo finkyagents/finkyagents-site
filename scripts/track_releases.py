@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from collections import Counter
 from pathlib import Path
 
 from build import RELEASE_TAG, ROOT, BuildError, fill, load_projects
@@ -40,6 +41,13 @@ def github(method: str, path: str, **fields: object):
     return json.loads(run.stdout)
 
 
+def read_object(url: str, what: str) -> dict:
+    found = json.loads(read(url))
+    if not isinstance(found, dict):
+        raise BuildError(f"{url} is not {what}")
+    return found
+
+
 def version(tag: str) -> tuple[int, ...]:
     return tuple(map(int, tag.removeprefix("v").split(".")))
 
@@ -52,7 +60,7 @@ def shown_tag(project: dict) -> str:
 def newer_tag(project: dict, source: Source) -> str:
     """The latest release's tag if it is newer than the one shown. GitHub names no draft and no pre-release
     here, and a branch or a tag without a release is never looked at."""
-    tag = json.loads(read(f"{source.api}repos/{project['repository']}/releases/latest")).get("tag_name")
+    tag = read_object(f"{source.api}repos/{project['repository']}/releases/latest", "a release").get("tag_name")
     if not (isinstance(tag, str) and RELEASE_TAG.fullmatch(tag)):
         raise BuildError(f"the latest release {tag!r} has no plain version, so it is not proposed")
     return tag if version(tag) > version(shown_tag(project)) else ""
@@ -67,14 +75,26 @@ def shown_docs(project: dict, folder: Path, source: Source) -> tuple[str, str]:
     return tag, commit
 
 
+def sections(text: str) -> dict[str, str]:
+    """A Markdown file's headings in their order, each under the fragment that GitHub gives it."""
+    found, seen = {}, Counter()
+    # A line in a code block is no heading.
+    for title in re.findall(r"(?m)^#+ +(.+?)\s*$", re.sub(r"(?ms)^ {0,3}(```|~~~).*?^ {0,3}\1", "", text)):
+        title = title.replace("`", "")
+        fragment = re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+        found[f"{fragment}-{seen[fragment]}" if seen[fragment] else fragment] = title
+        seen[fragment] += 1
+    return found
+
+
 def stale_guides(project: dict, tag: str, commit: str, folder: Path) -> list[str]:
     """The guides that the fetched commit lacks, or has under another heading than the listed title."""
     found, files = [], git(folder, "ls-tree", "-r", "--name-only", "-z", commit).decode("utf-8", "replace").split("\0")
     for title, path in ((guide["title"], guide["path"]) for guide in project.get("guides", [])):
         file, _, anchor = path.partition("#")
-        text = git(folder, "show", f"{commit}:{file}").decode("utf-8", "replace").replace("`", "") if file in files else ""
-        headings = re.findall(r"(?m)^#+ +(.+?)\s*$", text)
-        if title not in (headings if anchor else headings[:1]):
+        text = git(folder, "show", f"{commit}:{file}").decode("utf-8", "replace") if file in files else ""
+        headings = sections(text)
+        if title != (headings.get(anchor) if anchor else next(iter(headings.values()), None)):
             found.append(f"guide {path} has no heading {title!r} in {tag}" if text else f"guide {file} is not in {tag}")
     return found
 
@@ -86,15 +106,17 @@ def marketplace_differences(project: dict, tag: str, src: Path, source: Source) 
     if not (link := MARKETPLACE_LINK.search(text)):
         return []
     try:
-        manifest = json.loads(read(source.marketplace.format(publisher=link[1]) + MANIFEST.format(*link.groups())))
+        manifest = read_object(source.marketplace.format(publisher=link[1]) + MANIFEST.format(*link.groups()), "a manifest")
     except (BuildError, ValueError) as error:
         return [f"Marketplace: {error}"]
     found, served = [], manifest.get("version")
     if served != tag.removeprefix("v"):
         found.append(f"the Marketplace serves {served!r}, not {tag}")
-    needed, stated = re.search(r'"vscode": "\D*(\d+\.\d+)', json.dumps(manifest)), re.search(r"VS Code (\d+\.\d+) or later", text)
-    if needed and stated and needed[1] != stated[1]:
-        found.append(f"the extension needs VS Code {needed[1]}, and the page says {stated[1]}")
+    engines, stated = manifest.get("engines"), re.search(r"VS Code (\d+\.\d+(\.\d+)?) or later", text)
+    needed = engines.get("vscode") if isinstance(engines, dict) else None
+    # "Or later" is a lowest version and nothing else: any other range leaves some of those versions out.
+    if stated and needed not in [f"{sign}{stated[1]}{'' if stated[2] else '.0'}" for sign in ("^", ">=")]:
+        found.append(f"the extension needs VS Code {needed!r}, and the page says {stated[1]} or later")
     if (project["status"] == "preview") != (manifest.get("preview") is True):
         found.append(f"the status is {project['status']!r}, and the extension has preview {manifest.get('preview')!r}")
     return found
@@ -135,6 +157,7 @@ def prepare(project: dict, tag: str, folder: Path, src: Path, source: Source) ->
 def review(project: dict, src: Path, source: Source) -> tuple[list[str], tuple[str, dict[str, str], str] | None]:
     """What is wrong with the release shown now, and what prepare() gives for the next one if there is one."""
     flags, update = check([project], source), None
+    flags += [f"{project['slug']}: {problem}" for problem in marketplace_differences(project, shown_tag(project), src, source)]
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         try:
@@ -145,10 +168,8 @@ def review(project: dict, src: Path, source: Source) -> tuple[list[str], tuple[s
         try:
             if "docs_fallback" not in project and (tag := project.get("release_tag")):
                 released_commit(project["repository"], tag, folder, source)
-            if not update:
-                tag, commit = shown_docs(project, folder, source)
-                found = stale_guides(project, tag, commit, folder) + marketplace_differences(project, shown_tag(project), src, source)
-                flags += [f"{project['slug']}: {problem}" for problem in found]
+            tag, commit = shown_docs(project, folder, source)
+            flags += [f"{project['slug']}: {problem}" for problem in stale_guides(project, tag, commit, folder)]
         except BuildError as error:
             flags.append(f"{project['slug']}: {error}")
     return flags, update
@@ -159,9 +180,11 @@ def edited(text: str, slug: str, keys: dict[str, str]) -> str:
     entries = re.split(r"(?m)^(?=\[\[project\]\])", text)
     at = next(i for i, entry in enumerate(entries) if tomllib.loads(entry).get("project", [{}])[0].get("slug") == slug)
     for key, value in keys.items():
-        entries[at], count = re.subn(rf'(?m)^{key} = "[^"\n]*"', f'{key} = "{value}"', entries[at])
+        # The key bare or quoted, and the value in any of TOML's quotes, which stay as they are.
+        assignment = rf"""(?m)^([ \t]*(["']?){key}\2[ \t]*=[ \t]*)(\"\"\"|'''|"|')[^\n]*?\3"""
+        entries[at], count = re.subn(assignment, rf"\g<1>\g<3>{value}\g<3>", entries[at])
         if count != 1:
-            raise BuildError(f"projects.toml does not hold one line that starts with {key} = and a value in double quotes")
+            raise BuildError(f"projects.toml does not hold one line that assigns a string to {key}")
     return "".join(entries)
 
 
