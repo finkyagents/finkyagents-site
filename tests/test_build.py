@@ -458,7 +458,7 @@ class CheckSiteTest(unittest.TestCase):
 
     def test_bad_image_descriptors_are_found(self) -> None:
         # The last two are digits to Python, but not to a browser.
-        for descriptor in ("2", "200px", "0w", "1.5w", "-1x", "1.x", "1x 2x", "1x /assets/dark-2x.png 2x", "1\u0662x", "6\u0664w"):
+        for descriptor in ("2", "200px", "0w", "1.5w", "-1x", "1.x", "1x 2x", "1x /assets/dark-2x.png 2x", "1\u0662x", "6\u0664w", "1x\u00a0", "\u20031x"):
             with self.subTest(descriptor):
                 self.site.write_picture(f'<img srcset="/assets/dark.png {descriptor}" alt="">')
                 self.assertTrue(any(f"descriptor {descriptor!r}" in problem for problem in self.problems()))

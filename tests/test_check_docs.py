@@ -139,6 +139,14 @@ if a < 2: pass
         found = [f"docs/{name}: not in the docs of a project" for name in ("page.html", "x.js")]
         self.assertEqual(check_site.check(site, "/", self.work / "staging"), found)
 
+    def test_a_symbolic_link_inside_the_docs_of_a_project_is_refused(self) -> None:
+        site = self.work / "site"
+        build.build(ROOT / "src", ROOT / "projects.toml", site, "/", "https://example.org")
+        docs = self.render({"one/two.md": "# Two\n"})
+        outside = write(self.work / "outside", {"x.js": "go()"})
+        (docs / "one" / "linked").symlink_to(outside, target_is_directory=True)
+        self.assertEqual(check_site.check(site, "/", self.work / "staging"), ["docs/finkydeck/one/linked: a symbolic link"])
+
     def test_the_site_check_takes_the_scripts_of_checked_docs_only(self) -> None:
         site = self.work / "site"
         build.build(ROOT / "src", ROOT / "projects.toml", site, "/", "https://example.org")
@@ -269,4 +277,9 @@ class FileTest(FolderTest):
         ]
         malformed += [{"config": config, "items": [item, bad]} for bad in bad_items]
         for content in [*map(json.dumps, malformed), "", "{", "\ufeff" + json.dumps({"config": config, "items": []})]:
+            self.assertEqual(problems(content), ["search.json: not a search index of the renderer"], content)
+        # A browser reads none of these, even where a later key of the same name takes the value's place.
+        good = json.dumps({"config": config, "items": [item]})
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            content = good.replace('"level": 2', f'"level": {constant}, "level": 2')
             self.assertEqual(problems(content), ["search.json: not a search index of the renderer"], content)

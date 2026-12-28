@@ -98,6 +98,12 @@ class StageTest(unittest.TestCase):
                 self.assertIn(kept, page)
             self.assertEqual(build.NOINDEX in page, base != "/")
 
+    def test_a_folder_may_be_named_like_a_page(self) -> None:
+        (self.docs / "more.md").mkdir()
+        self.stage(self.project(self.commit({"docs/more.md/first.md": "# First\n"})))
+        for name in ("site", "trusted"):
+            self.assertIn("more.md/first/index.html", files(self.out / "sample" / name))
+
     def test_only_the_agreed_notice_is_left_out(self) -> None:
         start, *_, end = NOTICE.splitlines(keepends=True)
         for index in (TITLE + NOTICE + BODY, TITLE + BODY):
