@@ -150,10 +150,10 @@ class LlmsTest(unittest.TestCase):
         self.index(ONE, "/preview/")
         for link in ("/preview/docs/one/", "/two/", "/preview/two/#gone"):
             with self.subTest(link):
-                self.site.write("_site/docs/llms.txt", f"- [Gone]({link})\n- [Home](/preview/)\n")
+                self.site.write("_site/guides/llms.txt", f"- [Gone]({link})\n- [Home](/preview/)\n")
                 problems = check_site.check(self.site.out, "/preview/")
                 self.assertEqual(len(problems), 1, problems)
-                self.assertIn(f"docs/llms.txt: link {link!r}", problems[0])
+                self.assertIn(f"guides/llms.txt: link {link!r}", problems[0])
 
 
 class PublishedIndexTest(unittest.TestCase):

@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import json
 import re
 import sys
 import tempfile
@@ -130,6 +131,14 @@ if a < 2: pass
         write(site / "docs" / "other", {"index.html": (site / "index.html").read_text(encoding="utf-8")})
         self.assertEqual(check_site.check(site, "/", self.work / "staging"), ["docs/other: no trusted build"])
 
+    def test_a_file_outside_every_project_s_docs_is_refused(self) -> None:
+        site = self.work / "site"
+        build.build(ROOT / "src", ROOT / "projects.toml", site, "/", "https://example.org")
+        self.render({})
+        write(site / "docs", {"page.html": (site / "index.html").read_text(encoding="utf-8"), "x.js": "go()"})
+        found = [f"docs/{name}: not in the docs of a project" for name in ("page.html", "x.js")]
+        self.assertEqual(check_site.check(site, "/", self.work / "staging"), found)
+
     def test_the_site_check_takes_the_scripts_of_checked_docs_only(self) -> None:
         site = self.work / "site"
         build.build(ROOT / "src", ROOT / "projects.toml", site, "/", "https://example.org")
@@ -225,7 +234,39 @@ class FileTest(FolderTest):
         self.assertEqual([problem.split(": ")[0] for problem in check_docs.check(built, trusted)], ["after.avif", "cut.avif", "huge.avif", "partial.avif", "video.avif"])
 
     def test_files_are_the_renderer_s_or_raster_images(self) -> None:
-        same = {"a.js": "1", "search.json": "{}"}
+        same = {"a.js": "1", "b.js": "1"}
         trusted = write(self.work / "trusted", {**same, "gone.css": ""})
-        built = write(self.work / "built", {**same, "a.js": "2", "search.json": '{"items": 1}', "guide/search.json": "", "a.PNG": "", "a.gif": "GIF89a"})
+        built = write(self.work / "built", {**same, "a.js": "2", "guide/search.json": "", "a.PNG": "", "a.gif": "GIF89a"})
         self.assertEqual([problem.split(": ")[0] for problem in check_docs.check(built, trusted)], ["a.PNG", "a.js", "gone.css", "guide/search.json"])
+
+    def test_the_search_index_has_the_renderer_s_shape(self) -> None:
+        config = {"lang": ["en"], "separator": " "}
+        item = {"location": "a/#b", "level": 2, "title": "B", "text": "<p>x</p>", "path": ["A"], "tags": ["one"]}
+        trusted = write(self.work / "trusted", {"search.json": json.dumps({"config": config, "items": []})})
+
+        def problems(content: str) -> list[str]:
+            return check_docs.check(write(self.work / "built", {"search.json": content}), trusted)
+
+        for items in ([], [item, {**item, "path": [], "tags": []}]):
+            self.assertEqual(problems(json.dumps({"config": config, "items": items})), [])
+        malformed = [
+            {"items": 1},
+            {"config": config, "items": 1},
+            {"config": config},
+            {"config": config, "items": [], "more": 1},
+            {"config": {**config, "separator": "x"}, "items": []},
+            [config],
+        ]
+        bad_items = [
+            "x",
+            {key: value for key, value in item.items() if key != "text"},
+            {**item, "more": ""},
+            {**item, "title": None},
+            {**item, "level": "2"},
+            {**item, "level": True},
+            {**item, "path": "A"},
+            {**item, "tags": [1]},
+        ]
+        malformed += [{"config": config, "items": [item, bad]} for bad in bad_items]
+        for content in [*map(json.dumps, malformed), "", "{", "\ufeff" + json.dumps({"config": config, "items": []})]:
+            self.assertEqual(problems(content), ["search.json: not a search index of the renderer"], content)
