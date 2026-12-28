@@ -353,6 +353,11 @@
 
     .terminal {
       margin-top: 0.75rem;
+
+      /* A step may hold a prompt, which is read as a whole before it is sent. */
+      pre {
+        white-space: pre-wrap;
+      }
     }
   }
 
