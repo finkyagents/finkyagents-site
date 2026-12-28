@@ -36,6 +36,8 @@ ADDRESS_ATTRIBUTES = {"href", "xlink:href", "src", "srcset", "poster"}
 # hold commas; only a comma at its end separates it from the next one. Only HTML's own white space ends
 # it, and a comma in the parentheses of a descriptor does not separate anything.
 CANDIDATE = re.compile(r"([^ \t\n\f\r,](?:[^ \t\n\f\r]*[^ \t\n\f\r,])?)((?:[^,(]|\([^)]*\)?)*)")
+# A character reference of an attribute value, or else one character of it.
+WRITTEN = re.compile(r"&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z0-9]+);?|(?s:.)")
 # A published release is tagged with a plain version. Anything else, such as a branch name or a
 # pre-release, would send readers to something that was never released.
 RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+", re.ASCII)
@@ -235,15 +237,27 @@ def prefix(address: str, base: str) -> str:
     return address
 
 
+def prefix_srcset(value: str, base: str) -> str:
+    """Prefix each image of a srcset that starts at the root. A browser parts the value after reading its
+    character references, so it is parted that way here, and the prefix goes into the value as written."""
+    read, written_at = "", []
+    for piece in WRITTEN.finditer(value):
+        characters = html.unescape(piece[0])
+        read += characters
+        written_at += [piece.start()] * len(characters)
+    starts = [written_at[image.start(1)] for image in CANDIDATE.finditer(read) if prefix(image[1], base) != image[1]]
+    for start in reversed(starts):
+        # The image's own slash stays, written as it was.
+        value = value[:start] + base.removesuffix("/") + value[start:]
+    return value
+
+
 def prefix_attribute(match: re.Match[str], base: str) -> str:
     name, equals, value = match.groups()
     if not (name in ADDRESS_ATTRIBUTES and equals and value and value[0] in "\"'"):
         return match.group(0)
     quote, inner = value[0], value[1:-1]
-    if name == "srcset":
-        inner = CANDIDATE.sub(lambda image: prefix(image.group(1), base) + image.group(2), inner)
-    else:
-        inner = prefix(inner, base)
+    inner = prefix_srcset(inner, base) if name == "srcset" else prefix(inner, base)
     return f"{name}{equals}{quote}{inner}{quote}"
 
 
