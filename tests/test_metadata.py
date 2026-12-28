@@ -119,7 +119,7 @@ class IndexingTest(unittest.TestCase):
     def test_a_commented_out_tag_does_not_stand_in_for_a_real_one(self) -> None:
         page = self.src / "pages" / "index.html"
         source = page.read_text(encoding="utf-8")
-        page.write_text(source.replace("</head>", f"<!-- {build.NOINDEX} -->\n</head>"), encoding="utf-8")
+        page.write_text(source.replace("<!-- include: head -->", f"<!-- {build.CHARSET} {build.NOINDEX} -->\n<!-- include: head -->"), encoding="utf-8")
         for base, noindex in (("/", True), ("/preview/", False)):
             with self.subTest(base=base):
                 self.assertEqual(build_site(self.src, self.out, base, noindex), [])
@@ -137,7 +137,7 @@ class Answers(BaseHTTPRequestHandler):
         if status in (301, 302):
             self.send_header("Location", "/elsewhere")
         self.end_headers()
-        self.wfile.write(body.encode())
+        self.wfile.write(body.encode("latin-1"))
 
     def log_message(self, format: str, *args: object) -> None:
         pass
@@ -153,7 +153,7 @@ class LiveCheckTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         self.site = f"http://127.0.0.1:{server.server_port}"
         self.home, self.docs = f"{self.site}/", f"{self.site}/docs/finkydeck/"
-        Answers.routes = {"/elsewhere": (200, ""), "/share.png": (200, "png")}
+        Answers.routes = {"/elsewhere": (200, ""), "/share.png": (200, "\x89PNG\r\n\x1a\n")}
         self.page("/")
 
     def page(self, path: str, status: int = 200, canonical: str = "", extra: str = "", image: str = "") -> None:
@@ -202,11 +202,12 @@ class LiveCheckTest(unittest.TestCase):
             "noindex": {"extra": build.NOINDEX},
             "canonical": {"canonical": f"{self.site}/other/"},
             "image missing": {"image": f"{self.site}/gone.png"},
+            "image is a page": {"image": f"{self.site}/fallback.png"},
             "image redirects": {"image": f"{self.site}/moved.png"},
             "image elsewhere": {"image": "https://example.org/share.png"},
         }.items():
             with self.subTest(name):
-                Answers.routes["/moved.png"] = (302, "")
+                Answers.routes |= {"/moved.png": (302, ""), "/fallback.png": (200, "<h1>Not found</h1>")}
                 self.page("/", **broken)
                 self.refused(self.home)
         Answers.routes["/"] = (200, f'<head></head><body><link rel="canonical" href="{self.home}"></body>')
