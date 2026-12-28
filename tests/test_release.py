@@ -35,7 +35,8 @@ def contents(folder: Path) -> dict[str, bytes]:
 def render(name: str, config: str, docs: Path, target: Path) -> Path:
     """A renderer without scripts, whose pages the site's own check accepts."""
     target.mkdir(parents=True)
-    (target / "index.html").write_text(PAGE.format((docs / "index.md").read_text(encoding="utf-8").strip()), encoding="utf-8")
+    head = f"<head>{build.NOINDEX if 'noindex = true' in config else ''}"
+    (target / "index.html").write_text(PAGE.format((docs / "index.md").read_text(encoding="utf-8").strip()).replace("<head>", head), encoding="utf-8")
     return target
 
 
@@ -117,9 +118,9 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(len(problems), 1, (message, project))
             self.assertRegex(problems[0], f"(?s)^sample: .*{message}")
 
-    def promote(self, *projects: dict) -> list[str]:
+    def promote(self, *projects: dict, base: str = "/", noindex: bool = False) -> list[str]:
         with mock.patch.object(build_docs, "render", render):
-            return promote_docs.promote([*projects], self.site, "/", "https://example.org", source=self.source, src=self.src)
+            return promote_docs.promote([*projects], self.site, base, "https://example.org", noindex, self.source, self.src)
 
     def refuse_promotion(self, message: str, *projects: dict) -> None:
         """The site, with the docs of an earlier promotion in it, is the same after the refusal."""
@@ -247,6 +248,17 @@ class RenderedPromotionTest(ReleaseTest):
             self.assertEqual(contents(self.work / "built"), before)
 
 
+    def test_the_sitemap_is_the_site_s_own_and_a_comment_keeps_no_guide_out_of_it(self) -> None:
+        for noindex in (True, False):
+            with self.subTest(noindex=noindex):
+                project = self.release(f"# Guides\n\n<!-- {build.NOINDEX} {noindex} -->\n")
+                promote_docs.promote([project], self.site, "/", "https://example.org", noindex, self.source)
+                found = [path.relative_to(self.site).as_posix() for path in self.site.rglob("sitemap*")]
+                self.assertEqual(found, ["sitemap.xml"])
+                listed = (self.site / "sitemap.xml").read_text(encoding="utf-8")
+                self.assertEqual("<loc>https://example.org/docs/finkydeck/</loc>" in listed, not noindex)
+
+
 class PromotionTest(ReleaseTest):
     def test_verified_docs_join_the_site_and_replace_those_before_them(self) -> None:
         self.assertEqual(self.promote(self.fallback()), [])
@@ -270,6 +282,21 @@ class PromotionTest(ReleaseTest):
             self.assertIn("- [Start](/docs/sample/)", index)
             self.assertIn("/example/sample/refs/tags/v0.3.0/SECURITY.md", index)
             self.assertNotIn("v0.4.0", index)
+
+    def test_the_sitemap_lists_the_docs_only_once_they_are_in_the_site_and_may_be_indexed(self) -> None:
+        home, docs = (f"<loc>https://example.org/{path}</loc>" for path in ("", "docs/sample/"))
+        sitemap = self.site / "sitemap.xml"
+        build.write_sitemap(self.site, "/", "https://example.org")
+        before = sitemap.read_text(encoding="utf-8")
+        self.promote(self.fallback())
+        self.assertEqual((sitemap.read_text(encoding="utf-8"), home in before, docs in before), (before, True, False))
+        self.promote(self.pin())
+        listed = sitemap.read_text(encoding="utf-8")
+        self.assertEqual((listed.count("<loc>"), home in listed, docs in listed), (2, True, True))
+        (self.src / "pages/index.html").write_text(PAGE.format("Home").replace("<head>", f"<head>{build.NOINDEX}"), encoding="utf-8")
+        for base in ("/", "/preview/"):
+            self.promote(self.pin(), base=base, noindex=base == "/")
+            self.assertNotIn("<loc>", sitemap.read_text(encoding="utf-8"))
 
     def test_a_pin_with_a_fallback_that_does_not_answer_changes_nothing(self) -> None:
         project = {**self.pin(), **self.fallback()}

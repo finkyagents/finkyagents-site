@@ -149,6 +149,10 @@ class DocsThemeTest(unittest.TestCase):
         self.assertNotIn(build.NOINDEX, self.page("/", NESTED))
         self.assertIn(build.NOINDEX, self.page("/preview/", NESTED))
 
+    def test_the_not_found_page_of_the_docs_is_never_indexed(self) -> None:
+        for base in self.sites:
+            self.assertEqual(self.page(base, "404.html").count(build.NOINDEX), 1)
+
     def test_no_banner_no_version_selector_and_no_version_in_the_theme(self) -> None:
         self.assertNotRegex(self.page("/", "index.html"), r"md-banner|md-version|data-md-component=\"outdated\"")
         for name in ("zensical.toml", "overrides/main.html"):

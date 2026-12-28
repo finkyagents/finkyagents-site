@@ -23,6 +23,7 @@ import tomllib
 from collections.abc import Mapping
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import quote
 
 import llms
 
@@ -227,22 +228,29 @@ def mark_current(page: str, url_path: str) -> str:
     return page.replace(f'<a href="{url_path}">', f'<a href="{url_path}" aria-current="page">')
 
 
-def is_noindex(tag: str, values: Mapping[str, str | None]) -> bool:
-    """Whether a start tag asks search engines to leave its page out."""
-    return tag == "meta" and values.get("name") == "robots" and "noindex" in (values.get("content") or "")
+def is_noindex(tag: str, attributes: Mapping[str, str | None]) -> bool:
+    """Whether a start tag in a page's head asks search engines to leave the page out."""
+    values = {name: (value or "").lower() for name, value in attributes.items()}
+    return tag == "meta" and values.get("name") == "robots" and "noindex" in (part.strip() for part in values.get("content", "").split(","))
 
 
 class Robots(HTMLParser):
-    """Reads whether a page asks not to be indexed. A tag quoted in a comment or in text asks nothing."""
+    """Reads whether the head of a page asks search engines not to index it. A comment asks nothing."""
 
     def __init__(self, page: str) -> None:
         super().__init__()
-        self.noindex = False
+        self.in_head, self.noindex = False, False
         self.feed(page)
         self.close()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self.noindex = self.noindex or is_noindex(tag, dict(attrs))
+        if tag in ("head", "body"):
+            self.in_head = tag == "head"
+        self.noindex |= self.in_head and is_noindex(tag, dict(attrs))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "head":
+            self.in_head = False
 
 
 class StartTags(HTMLParser):
@@ -316,9 +324,11 @@ def render_page(
     page = fill(expand_includes(source, partials).replace("<!-- projects -->", cards), values)
     page = mark_current(page, path)
     if noindex and not Robots(page).noindex:
-        if CHARSET not in page:
+        # The same characters in a comment are no tag, and what is put after them stays in the comment.
+        end = next((end for start, end in StartTags(page).spans if page[start:end] == CHARSET), None)
+        if end is None:
             raise BuildError(f"{path}: no {CHARSET} to put the preview's noindex after")
-        page = page.replace(CHARSET, f"{CHARSET}\n{NOINDEX}", 1)
+        page = f"{page[:end]}\n{NOINDEX}{page[end:]}"
     page = apply_base(page, base)
     if "<!-- include" in page or "<!-- projects" in page:
         raise BuildError(f"{path}: an include comment was left in the page")
@@ -330,11 +340,14 @@ def sitemap(urls: list[str]) -> str:
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}</urlset>\n'
 
 
-def indexable_docs(out: Path, slug: str, root: str) -> list[str]:
-    """The addresses of a project's hosted pages that do not ask to be left out of search engines."""
-    docs = out / "docs" / slug
-    pages = sorted(path for path in docs.rglob("*.html") if path.is_file() and path != docs / "404.html")
-    return [root + url_path(page.relative_to(out)).removeprefix("/") for page in pages if not Robots(page.read_text(encoding="utf-8")).noindex]
+def write_sitemap(site: Path, base: str, site_url: str) -> list[str]:
+    """Write sitemap.xml for the pages a built site holds and lets search engines index, and return their
+    addresses. Docs are listed only once they are in the site."""
+    pages = [path for path in site.rglob("*.html") if path.is_file() and not Robots(path.read_text(encoding="utf-8")).noindex]
+    root = f"{site_url.rstrip('/')}{base}"
+    listed = sorted(root + quote(url_path(path.relative_to(site)).removeprefix("/")) for path in pages)
+    (site / "sitemap.xml").write_text(sitemap(listed), encoding="utf-8")
+    return listed
 
 
 def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, noindex: bool = False) -> list[str]:
@@ -362,15 +375,15 @@ def write_pages(
     if pins:
         values[DOCS_INDEX] = {"docs_list": docs_list(projects, partials, pins)}
 
-    listed = [address for slug in pins for address in indexable_docs(out, slug, root)]
     for source in sorted((src / "pages").rglob("*.html")):
         relative = source.relative_to(src / "pages")
         path = url_path(relative)
         if path == DOCS_INDEX and not pins:
             continue
-        address = root + path.removeprefix("/")
         try:
-            shared = {"canonical": address, "docs_index": DOCS_INDEX if pins else "#"}
+            # A canonical link and a share image are read outside the site, so they need whole addresses.
+            addresses = {"site_root": root, "canonical": root + quote(path.removeprefix("/"))}
+            shared = {**addresses, "docs_index": DOCS_INDEX if pins else "#"}
             text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), **shared}
             page = render_page(text, path, partials, cards, filled, base, noindex)
         except BuildError as error:
@@ -378,10 +391,8 @@ def write_pages(
         target = out / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(page, encoding="utf-8")
-        if not Robots(page).noindex:
-            listed.append(address)
 
-    (out / "sitemap.xml").write_text(sitemap(listed), encoding="utf-8")
+    listed = write_sitemap(out, base, site_url)
     robots = f"User-agent: *\nAllow: /\n\nSitemap: {root}sitemap.xml\n"
     (out / "robots.txt").write_text(robots, encoding="utf-8")
     llms.write(out, projects, base, pins)
