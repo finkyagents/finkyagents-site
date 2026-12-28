@@ -77,8 +77,10 @@ class Rendered(HTMLParser):
 
 
 def link_text(text: str) -> str:
-    """The text on one line, unable to end its link or to start another."""
-    return re.sub(r"[\[\]\\]|(?<=\])\(", r"\\\g<0>", " ".join(text.split()))
+    """The text on one line, read as written: unable to end its link, to start another or to be HTML."""
+    # Entities for these: not every Markdown renderer takes a backslash before "<".
+    text = re.sub(r"&(?=#?\w+;)", "&amp;", " ".join(text.split())).replace("<", "&lt;").replace(">", "&gt;")
+    return re.sub(r"[\[\]\\]|(?<=\])\(", r"\\\g<0>", text)
 
 
 def hosted_address(slug: str, path: str, anchor: str, site: Path) -> str:
