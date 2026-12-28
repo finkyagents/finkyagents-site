@@ -4,7 +4,7 @@
 
 Each ADDRESS is a page the sitemap must list. It may list nothing else, except the guides under a docs
 address among them. Every listed page must answer 200 without a redirect, name itself as canonical in its
-head and not ask to be left out. An image it offers to shared links must be on the site and answer 200.
+head and not ask to be left out. An image it offers to shared links must be a PNG on the site and answer 200.
 """
 
 from __future__ import annotations
@@ -71,7 +71,9 @@ def check_page(address: str, site: str) -> None:
         if name == "og:image":
             if not content.startswith(f"{site}/"):
                 raise BuildError(f"{address}: the share image {content!r} is not an address of this site")
-            read(content)
+            # A host may answer 200 with a page of its own for a file it does not have.
+            if not read(content).startswith(b"\x89PNG\r\n\x1a\n"):
+                raise BuildError(f"{address}: the share image {content!r} is not a PNG")
 
 
 def check(expected: list[str], site: str = SITE) -> None:

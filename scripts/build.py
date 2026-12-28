@@ -286,9 +286,11 @@ def render_page(
     page = expand_includes(source, partials).replace("<!-- projects -->", cards)
     page = mark_current(page, path)
     if noindex and not Robots(page).noindex:
-        if CHARSET not in page:
+        # The same characters in a comment are no tag, and what is put after them stays in the comment.
+        end = next((end for start, end in StartTags(page).spans if page[start:end] == CHARSET), None)
+        if end is None:
             raise BuildError(f"{path}: no {CHARSET} to put the preview's noindex after")
-        page = page.replace(CHARSET, f"{CHARSET}\n{NOINDEX}", 1)
+        page = f"{page[:end]}\n{NOINDEX}{page[end:]}"
     page = fill(page, values)
     page = apply_base(page, base)
     if "<!-- include" in page or "<!-- projects" in page:
