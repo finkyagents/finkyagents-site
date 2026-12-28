@@ -211,10 +211,11 @@ class FileTest(FolderTest):
             "video.avif": box(b"isom", b"mp41"),
             "after.avif": box(b"isom") + b"avif",
             "cut.avif": box(b"isom", b"avif")[:18],
+            "huge.avif": (1 << 24).to_bytes(4, "big") + box(b"avif")[4:],
         }
         for name, content in files.items():
             (built / name).write_bytes(content)
-        self.assertEqual([problem.split(": ")[0] for problem in check_docs.check(built, trusted)], ["after.avif", "cut.avif", "video.avif"])
+        self.assertEqual([problem.split(": ")[0] for problem in check_docs.check(built, trusted)], ["after.avif", "cut.avif", "huge.avif", "video.avif"])
 
     def test_files_are_the_renderer_s_or_raster_images(self) -> None:
         same = {"a.js": "1", "search.json": "{}"}
