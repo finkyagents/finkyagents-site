@@ -32,6 +32,7 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `scripts/stage_docs.py` | Renders the docs of each pinned project from its release's commit into `_staging/`, outside the site. |
 | `scripts/check_release.py` | Checks each docs pin and `docs_fallback` against the project's release, signed out. CI runs it. |
 | `scripts/promote_docs.py` | Puts the docs of the pinned projects into the built site once all of them are verified. CI and the deploy run it; with no pin it does nothing. |
+| `scripts/check_live.py` | Checks the deployed sitemap, its pages and share images, signed out. Run by hand after a deploy. |
 | `scripts/check.sh` | The gate: lint, type check, tests, and a check of the built pages and their links. |
 
 ## Moving a project to a new release
@@ -96,40 +97,19 @@ There are two approvals, and each is the owner's:
 The 404 pages, the style guide and drafts stay out in every build. The sitemap is written from the pages
 that are in the built site without a `noindex` line, so docs are listed only once they are promoted.
 
-After a deploy that changes this, look at the live site signed out. First set `expected` to the addresses
-the approvals call for, separated by spaces: the home page; `https://finkyagents.ai/finkydeck/` once that
-page is approved; and `https://finkyagents.ai/docs/<project>/` for each project with a docs pin. While the
-deploy uses `--noindex`, set it to `''`. The sitemap may list nothing else, except the guides under a docs
-address in `expected`.
+After a deploy that changes this, check the live site signed out. Give `check_live.py` the addresses the
+approvals call for: the home page; `https://finkyagents.ai/finkydeck/` once that page is approved; and
+`https://finkyagents.ai/docs/<project>/` for each project with a docs pin. While the deploy uses
+`--noindex`, give it none.
 
 ```sh
-sh -eu <<'EOF'
-expected='https://finkyagents.ai/'
-fail() { echo "$1" >&2; exit 1; }
-sitemap=$(curl -fsS https://finkyagents.ai/sitemap.xml) || fail 'no sitemap'
-printf '%s\n' "$sitemap" | grep -q '</urlset>' || fail 'the answer is not a sitemap'
-listed=$(printf '%s\n' "$sitemap" | sed -n 's|.*<loc>\(.*\)</loc>.*|\1|p')
-for url in $expected; do
-  printf '%s\n' "$listed" | grep -qxF "$url" || fail "not in the sitemap: $url"
-done
-for url in $listed; do
-  approved=''
-  for page in $expected; do
-    case $page in
-      */docs/*) case $url in "$page"*) approved=1 ;; esac ;;
-      "$url") approved=1 ;;
-    esac
-  done
-  [ -n "$approved" ] || fail "in the sitemap but not expected: $url"
-  curl -fsS -o /dev/null -w '%{http_code} %{url}\n' "$url" || fail "does not answer: $url"
-  curl -fsS "$url" | grep -E 'noindex|rel="canonical"|name="description"|property="og:' || fail "no metadata: $url"
-done
-echo 'sitemap checked'
-EOF
+uv run --locked python scripts/check_live.py https://finkyagents.ai/
 ```
 
-It must end with `sitemap checked`. Every address must answer `200`, name itself as canonical and hold no
-`noindex`. An address in `og:image` must answer `200` too.
+It must end with `sitemap checked`. The sitemap may list nothing but those addresses and the guides under a
+docs address among them. Every listed page must answer `200` without a redirect, name itself as canonical
+and not ask to be left out, and an `og:image` must be on the site and answer `200`. It prints each page's
+description and `og:` tags to read.
 
 A shared link shows a page's `og:` tags, whether or not the page is indexed. The description repeats the
 sentence under the page's heading, so change both together. The image is a PNG of 1200×630 in

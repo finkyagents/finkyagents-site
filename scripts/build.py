@@ -285,7 +285,7 @@ def render_page(
 ) -> str:
     page = expand_includes(source, partials).replace("<!-- projects -->", cards)
     page = mark_current(page, path)
-    if noindex and NOINDEX not in page:
+    if noindex and not Robots(page).noindex:
         if CHARSET not in page:
             raise BuildError(f"{path}: no {CHARSET} to put the preview's noindex after")
         page = page.replace(CHARSET, f"{CHARSET}\n{NOINDEX}", 1)
