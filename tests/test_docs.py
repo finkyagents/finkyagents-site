@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import posixpath
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,8 +30,8 @@ NARROW = "screen and (width < 60em)"
 WIDE = "print, (width >= 60em)"
 
 
-def luminance(lightness: float, chroma: float, hue: float) -> float:
-    """The relative luminance of an OKLCH colour, as contrast ratios count it."""
+def linear(lightness: float, chroma: float, hue: float) -> list[float]:
+    """The linear red, green and blue of an OKLCH colour."""
     a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
     long = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
     medium = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
@@ -37,13 +39,34 @@ def luminance(lightness: float, chroma: float, hue: float) -> float:
     red = 4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short
     green = -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short
     blue = -0.0041960863 * long - 0.7034186147 * medium + 1.7076147010 * short
-    return sum(w * min(max(v, 0), 1) for w, v in ((0.2126, red), (0.7152, green), (0.0722, blue)))
+    return [min(max(value, 0), 1) for value in (red, green, blue)]
 
 
-def light(token: str, tokens: str) -> float:
-    """The luminance of the light side of a token written as light-dark(light, dark)."""
-    colour = re.findall(rf"{token}: light-dark\(oklch\(([^)]+)\), oklch\([^)]+\)\);", tokens)[0]
-    return luminance(*map(float, colour.split()))
+def themes(token: str, tokens: str) -> list[list[float]]:
+    """A token's linear colour in the light and in the dark theme."""
+    colours = re.findall(rf"{token}: light-dark\(oklch\(([^)]+)\), oklch\(([^)]+)\)\);", tokens)[0]
+    return [linear(*map(float, colour.split())) for colour in colours]
+
+
+def encoded(value: float) -> float:
+    """A linear channel as sRGB writes it, which is how the browser mixes a colour with what is under it."""
+    return 12.92 * value if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055
+
+
+def decoded(value: float) -> float:
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def over(top: list[float], under: list[float], alpha: float, linear_input: bool = True) -> list[float]:
+    """The linear colour of one laid over another with an opacity. Both are linear, or both as sRGB writes them."""
+    if linear_input:
+        top, under = list(map(encoded, top)), list(map(encoded, under))
+    return [decoded(alpha * a + (1 - alpha) * b) for a, b in zip(top, under, strict=True)]
+
+
+def contrast(one: list[float], other: list[float]) -> float:
+    low, high = sorted(sum(w * v for w, v in zip((0.2126, 0.7152, 0.0722), colour, strict=True)) for colour in (one, other))
+    return (high + 0.05) / (low + 0.05)
 
 
 class DocsThemeTest(unittest.TestCase):
@@ -263,20 +286,116 @@ class DocsThemeTest(unittest.TestCase):
             if "placeholder" in classes(part):
                 self.assertTrue("".join(part.itertext()).startswith("Placeholder"))
 
-    def test_icons_on_the_accent_colour_can_be_seen(self) -> None:
+    def assert_contrast(self, over: str, under: str, least: float) -> None:
+        """The tokens behind two of the renderer's variables, or two tokens, differ enough in both themes."""
         styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
-        under = re.findall(r"--md-accent-fg-color: var\((--[\w-]+)\);", styles)
-        over = re.findall(r"--md-accent-bg-color: var\((--[\w-]+)\);", styles)
-        self.assertEqual((len(under), len(over)), (1, 1))
-        one, other = light(under[0], tokens), light(over[0], tokens)
-        self.assertGreaterEqual((max(one, other) + 0.05) / (min(one, other) + 0.05), 3)
+        names = [re.findall(rf"{name}: var\((--[\w-]+)\);", styles) or [name] for name in (over, under)]
+        self.assertEqual([len(name) for name in names], [1, 1])
+        for theme, pair in zip(("light", "dark"), zip(*(themes(name[0], tokens) for name in names), strict=True), strict=True):
+            self.assertGreaterEqual(contrast(*pair), least, f"{over} on {under} in the {theme} theme")
 
-    def test_docs_are_light_whatever_the_system_asks_for(self) -> None:
+    def test_text_links_code_and_focus_can_be_seen_in_both_themes(self) -> None:
+        for under in ("--md-default-bg-color", "--md-code-bg-color"):
+            for over in ("--md-default-fg-color", "--md-default-fg-color--light", "--md-typeset-a-color", "--md-code-fg-color"):
+                self.assert_contrast(over, under, 4.5)
+            self.assert_contrast("--focus", under, 3)
+
+    def test_icons_and_text_on_the_accent_colour_can_be_seen(self) -> None:
+        self.assert_contrast("--md-accent-bg-color", "--md-accent-fg-color", 4.5)
+
+    def test_docs_follow_the_system_s_theme_as_the_site_does(self) -> None:
+        styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
+        self.assertIn("color-scheme: light dark;", tokens)
+        self.assertNotIn("color-scheme:", styles.replace("prefers-color-scheme:", ""), "the tokens alone choose the theme")
+        for base in self.sites:
+            for name in (*PAGES, TASK):
+                page = self.page(base, name)
+                # The page is drawn in its theme before the stylesheets have arrived, so before a script waits for one.
+                declaration = '<meta name="color-scheme" content="light dark">'
+                self.assertEqual(page.count(declaration), 1)
+                self.assertLess(page.index(declaration), page.index('<link rel="stylesheet"'), name)
+                self.assertNotRegex(page, r'data-md-color-scheme=|data-md-component="palette"', "no theme of the renderer's, and no switch")
+
+    def test_each_theme_shows_its_own_logo(self) -> None:
+        for base in self.sites:
+            for name in PAGES:
+                bar = next(part for part in Tree(self.page(base, name)).root.iter("nav") if "finky-bar" in classes(part))
+                logos = [(image.get("class"), image.get("src"), image.get("alt")) for image in bar.iter("img")]
+                pair = [(f"only-{theme}", f"{base}assets/img/logo-{theme}.png", "FinkyAgents") for theme in ("light", "dark")]
+                self.assertEqual(logos, pair * 3, "in the bar, on the button and behind it")
         styles = (CSS / "docs.css").read_text(encoding="utf-8")
-        self.assertRegex(styles, r":root \{\s*color-scheme: light;")
-        for name in (*PAGES, TASK):
-            page = self.page("/", name)
-            self.assertNotRegex(page, r"<source media=|logo-dark|data-md-color-scheme=")
+        self.assertRegex(styles, r"\n\.finky-bar \.only-dark \{\s*display: none;")
+        dark = self.media("(prefers-color-scheme: dark)")
+        self.assertRegex(dark, r"\.finky-bar \.only-light \{\s*display: none;")
+        self.assertRegex(dark, r"\.finky-bar \.only-dark \{\s*display: block;")
+
+    def test_the_icons_of_notices_are_shaded_with_the_text_colour(self) -> None:
+        # The renderer's hues alone are too pale on their tints in the light theme.
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        rule = re.findall(r"\n\.md-typeset \.admonition-title::before,([^{}]*)\{([^{}]*)\}", styles)
+        self.assertEqual(len(rule), 1)
+        self.assertRegex(rule[0][0], r"summary::before,\s*\.md-typeset summary::after")
+        self.assertIn("var(--foreground)", rule[0][1])
+        self.assertIn("background-image:", rule[0][1])
+
+    def test_guides_load_the_site_s_colours_after_the_renderer_s_styles(self) -> None:
+        for base in self.sites:
+            for name in (*PAGES, TASK):
+                sheets = re.findall(r'<link rel="stylesheet" href="([^"]+)">', self.page(base, name))
+                self.assertEqual(sheets[-3:], [f"{base}assets/css/{sheet}.css" for sheet in ("tokens", "docs", "menu")], name)
+                self.assertTrue(sheets[:-3], "the renderer's own styles come first")
+
+    def bundle(self) -> str:
+        """The renderer's script as the site serves it, the styles of its search box among its text."""
+        folder = self.sites["/"] / "docs" / "finkydeck" / "assets" / "javascripts"
+        return next(folder.glob("bundle.*.js")).read_text(encoding="utf-8")
+
+    def test_the_changed_script_has_a_name_of_its_own_and_every_page_loads_it(self) -> None:
+        # A browser may still hold the script under its earlier name, and the pages accept only the new styles.
+        for base, site in self.sites.items():
+            folder = site / "docs" / "finkydeck"
+            (bundle,) = folder.glob("assets/javascripts/bundle.*.js")
+            self.assertEqual(bundle.name, f"bundle.{hashlib.sha256(bundle.read_bytes()).hexdigest()[:8]}.min.js", base)
+            for page in folder.rglob("*.html"):
+                named = re.findall(r'<script src="[^"]*/?(bundle\.[^"/]+\.js)">', page.read_text(encoding="utf-8"))
+                self.assertEqual(named, [bundle.name], f"{base} {page.relative_to(folder)}")
+
+    def search_colours(self) -> Iterator[tuple]:
+        """For each theme: the text, the search panel over the page and the muted colour, with the box's opacities."""
+        tokens = (CSS / "tokens.css").read_text(encoding="utf-8")
+        opacity, faint = (float(re.findall(rf"--alpha-{name}:(\.\d+);", self.bundle())[0]) for name in ("light", "lighter"))
+        for theme, (text, card, page, muted) in enumerate(zip(*(themes(f"--{n}", tokens) for n in ("foreground", "card", "background", "muted")), strict=True)):
+            yield theme, text, over(card, page, opacity), muted, opacity, faint
+
+    def test_the_captions_of_the_search_box_can_be_read_in_both_themes(self) -> None:
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        squared = " ".join(f"calc({channel} * {channel} / 255)" for channel in "rgb")
+        self.assertIn(f"--color-foreground: from var(--foreground) {squared};", styles)
+        bundle = self.bundle()
+        # The box is a shadow tree on a plain element of the body, and lets the page show through its panel.
+        self.assertIn('=document.createElement("div");document.body.appendChild(', bundle)
+        self.assertIn('.attachShadow({mode:"open"})', bundle)
+        self.assertIn("background-color:rgba(var(--color-background)/var(--alpha-light))", bundle)
+        # Over a picture no colour of the captions would do, so behind the open box lies the page's own
+        # colour, wherever the focus is.
+        self.assertIn(".r[open]::backdrop{background:var(--md-default-bg-color)}", bundle)
+        self.assertNotIn("body > div", styles, "nothing about the box waits for it to have the focus")
+        for theme, text, panel, muted, _, faint in self.search_colours():
+            # The faintest captions lie on the panel; a result's path, at 0.55, also on the muted colour.
+            for strength, back in ((faint, panel), (0.55, panel), (0.55, muted)):
+                mixed = over([value ** 2 for value in map(encoded, text)], list(map(encoded, back)), strength, linear_input=False)
+                self.assertGreaterEqual(contrast(mixed, back), 4.5, f"theme {theme} at {strength}")
+
+    def test_the_tags_label_of_the_filters_can_be_read_in_both_themes(self) -> None:
+        rules = "".join(re.findall(r"\.X\{([^{}]*)\}", self.bundle()))
+        self.assertIn("margin:4px 0 0", rules, "the label's rule")
+        fade = float(next(iter(re.findall(r"opacity:([\d.]+)", rules)), 1))
+        for theme, text, panel, muted, opacity, faint in self.search_colours():
+            # The filters stand beside the results, or over them on a phone, each with its own opacity.
+            for cover in (faint, opacity):
+                back = over(muted, panel, cover)
+                label = over([value ** 2 for value in map(encoded, text)], list(map(encoded, back)), opacity * fade, linear_input=False)
+                self.assertGreaterEqual(contrast(label, back), 4.5, f"theme {theme} on a cover of {cover}")
 
     def test_a_page_may_load_from_its_own_host_only(self) -> None:
         self.assertIn('src="https://example.com/remote.png"', self.page("/", TASK))
@@ -343,6 +462,44 @@ class DocsBuildTest(unittest.TestCase):
         self.refuse("page does not exist")
         (self.docs / "index.md").unlink()
         self.refuse("index.md")
+
+    def test_a_renderer_that_styles_its_search_box_otherwise_is_refused(self) -> None:
+        scripts = self.docs / "assets" / "javascripts"
+        scripts.mkdir(parents=True)
+        (scripts / "bundle.0.min.js").write_text("var style='.r::backdrop{background:#000}';", encoding="utf-8")
+        with self.assertRaisesRegex(build.BuildError, "search box"):
+            build_docs.mend_search(self.docs)
+
+    def test_a_renderer_whose_pages_do_not_name_its_script_is_refused(self) -> None:
+        scripts = self.docs / "assets" / "javascripts"
+        scripts.mkdir(parents=True)
+        styles = "".join(old for old, _ in build_docs.SEARCH_STYLES)
+        (scripts / "bundle.0.min.js").write_text(f"var style='{styles}';", encoding="utf-8")
+        (self.docs / "index.html").write_text("<p>No script</p>", encoding="utf-8")
+        with self.assertRaisesRegex(build.BuildError, "no page loads"):
+            build_docs.mend_search(self.docs)
+
+    def test_only_the_renderer_s_own_script_tag_takes_the_new_name(self) -> None:
+        scripts = self.docs / "assets" / "javascripts"
+        scripts.mkdir(parents=True)
+        styles = "".join(old for old, _ in build_docs.SEARCH_STYLES)
+        (scripts / "bundle.0.min.js").write_text(f"var style='{styles}';", encoding="utf-8")
+        # A guide may link a file of the same name on another host, name it in its text or show the tag in a comment.
+        kept = (
+            '<a href="https://example.com/assets/javascripts/bundle.0.min.js">theirs</a>'
+            '<a href="//example.com/assets/javascripts/bundle.0.min.js">theirs</a>'
+            '<script src="https://example.com/assets/javascripts/bundle.0.min.js"></script>'
+            '<script src="//example.com/assets/javascripts/bundle.0.min.js"></script>'
+            '<code>"assets/javascripts/bundle.0.min.js"</code>'
+            '<!-- <script src="assets/javascripts/bundle.0.min.js"></script> -->'
+        )
+        sources = ("assets/javascripts/", "../assets/javascripts/", "/docs/name/assets/javascripts/")
+        tags = "".join(f'<script src="{source}bundle.0.min.js"></script>' for source in sources)
+        (self.docs / "index.html").write_text(kept + tags, encoding="utf-8")
+        build_docs.mend_search(self.docs)
+        (bundle,) = scripts.iterdir()
+        page = (self.docs / "index.html").read_text(encoding="utf-8")
+        self.assertEqual(page, kept + tags.replace("bundle.0.min.js", bundle.name))
 
     def test_a_link_out_of_the_folder_is_refused(self) -> None:
         for name, target in (("notes.md", ROOT / "README.md"), ("folder", ROOT / "tests"), ("gone.md", "missing")):

@@ -12,7 +12,9 @@ promote_docs.py publishes docs.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -34,6 +36,16 @@ for name, pin in (argument.split("==") for argument in sys.argv[1:]):
 sys.argv = ["zensical", "build", "--clean", "--strict"]
 runpy.run_module("zensical", run_name="__main__")
 """
+# The search box's styles are text inside the renderer's script, in a shadow tree that no stylesheet of the
+# site reaches. Behind the open box its panel lets the page through, and over a picture its captions would be
+# lost, so there the page's own colour lies behind it. The label of the tags is faded twice over.
+SEARCH_STYLES = (
+    (
+        ".r::backdrop{background:#0000}",
+        ".r::backdrop{background:#0000}.r[open]::backdrop{background:var(--md-default-bg-color)}",
+    ),
+    (".X{margin:4px 0 0;opacity:.5}", ".X{margin:4px 0 0}"),
+)
 
 
 def configuration(project: dict, tag: str, base: str, site_url: str, noindex: bool) -> str:
@@ -114,6 +126,53 @@ def replace(source: Path, target: Path) -> Path:
     return shutil.copytree(source, target)
 
 
+def mend_search(site: Path) -> None:
+    """Change the search box's styles in a rendered site. A renderer that writes them otherwise is refused.
+
+    The changed script is named after what it holds. Under its earlier name a browser could still have the
+    unchanged one, whose styles the pages' policy refuses."""
+    bundles = list(site.glob("assets/javascripts/bundle.*.js"))
+    for bundle in bundles:
+        script = bundle.read_bytes()
+        for old, new in SEARCH_STYLES:
+            if script.count(old.encode()) != 1:
+                raise BuildError(f"{bundle.name}: the search box is not styled as expected, at {old}")
+            script = script.replace(old.encode(), new.encode())
+        renamed = bundle.with_name(f"bundle.{hashlib.sha256(script).hexdigest()[:8]}.min.js")
+        bundle.unlink()
+        renamed.write_bytes(script)
+        rename_script(site, bundle.name, renamed.name)
+    if not bundles:
+        raise BuildError("the renderer wrote no script for the search box")
+
+
+def rename_script(site: Path, old: str, new: str) -> None:
+    """Make the pages that load the script by its old name load it by the new one."""
+    loading = 0
+    for path in (path for path in site.rglob("*.html") if path.is_file()):
+        page = path.read_bytes().decode("utf-8")
+        if (changed := renamed_page(page, old, new)) != page:
+            path.write_bytes(changed.encode("utf-8"))
+            loading += 1
+    if not loading:
+        raise BuildError(f"{old}: no page loads the script of the search box")
+
+
+def renamed_page(page: str, old: str, new: str) -> str:
+    """The page with the new name in the tag that loads the site's own script.
+
+    The page is read tag by tag, so what a guide shows in a comment or in its text stays as its author wrote
+    it. An address with a scheme or a host is not the site's."""
+    local = re.compile(r"(?![A-Za-z][A-Za-z0-9+.-]*:|//)(?:.*/)?assets/javascripts/" + re.escape(old))
+    # The last tag first, so that the positions of those before it stay true.
+    for start, element in reversed(check_docs.read(page)[0]):
+        names = [name for name, _ in element.attributes]
+        if element.name == "script" and names == ["src"] and local.fullmatch(element.attributes[0][1]):
+            at = page.index(old, start)
+            page = page[:at] + new + page[at + len(old) :]
+    return page
+
+
 def render(name: str, config: str, docs: Path, target: Path) -> Path:
     """Render a folder of docs into the target and return it."""
     pins = pinned_renderer()
@@ -126,6 +185,7 @@ def render(name: str, config: str, docs: Path, target: Path) -> Path:
         run = subprocess.run(command, cwd=work, capture_output=True, text=True, encoding="utf-8")  # noqa: S603  a fixed command
         if run.returncode:
             raise BuildError(f"the docs of {name} do not build:\n{run.stdout}{run.stderr}")
+        mend_search(work / "site")
         return replace(work / "site", target)
 
 

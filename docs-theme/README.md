@@ -93,7 +93,7 @@ base-uri 'self'; form-action 'none'; object-src 'none'
 ```
 
 The script hashes are those of the trusted page, never of the page itself. The style hash is `STYLE` in
-`check_docs.py`: the one rule the renderer's search box inserts. An image on another host does not load.
+`check_docs.py`: the one rule the renderer's search box inserts, with the two changes `build_docs.py` makes to it. An image on another host does not load.
 
 ## Promote the docs into the site
 
@@ -119,8 +119,10 @@ under `docs/` but the folders of projects that have a trusted build there.
 
 ## The overridden template
 
-`main.html` extends the renderer's `base.html` and fills two of its blocks. No template is copied.
+`main.html` extends the renderer's `base.html` and fills three of its blocks. No template is copied.
 
+- `styles`: the tag that lets the browser draw the page in the visitor's theme, ahead of the renderer's
+  stylesheets, which come through `super()`.
 - `extrahead`: the `noindex` tag, which the 404 page always has, `tokens.css`, `docs.css` and `menu.css`.
 - `header`: a bar with the links to the site, the project and the release the docs were taken from,
   then the renderer's own header, through `super()`, and two `details` elements: for a browser without
@@ -150,7 +152,8 @@ them, with their hashes. To move, set the version in the `docs` dependency group
 Then:
 
 1. Run `sh scripts/check.sh`. The tests fail when a block, a class or a variable the theme uses is gone,
-   and when the search box inserts another style rule than `STYLE` names.
+   and when the search box inserts another style rule than `STYLE` names. The build refuses a search box whose
+   styles no longer hold what `SEARCH_STYLES` in `build_docs.py` replaces.
 2. Build the sample docs and open them at 1440×900 and 390×844, in both themes, with scripts on and
    off, and read the console: the content policy may refuse only the image on another host. Use the search, the copy button and, on the narrow screen, the menu, the section list, the links behind
    the release and the button back to the top, and go through the page with the Tab key.
@@ -161,9 +164,16 @@ Then:
   section of the menu; they all start unfolded. On the narrow screen the menu is the theme's own
   disclosure. The pages, the page's contents, the links to the site and the other links work.
 - Images on another host do not show. Keep them in the `docs/` folder.
-- The pages are light only, whatever the visitor's system asks for, and have no switch. Images marked
-  `#only-light` and `#only-dark` both show.
-- The tints and the icons of admonitions are the renderer's own colours, not the site's.
+- The pages follow the visitor's system, as the site does: light unless it asks for dark, with no switch and
+  nothing stored. The renderer's own dark theme is not used, so images marked `#only-light` and `#only-dark`
+  both show. Images are never recoloured.
+- The tints of admonitions are the renderer's own colours, not the site's. So are their icons, with a layer of
+  the site's text colour over them.
+- The panel of the search box is translucent, and no stylesheet of the site reaches inside the box.
+  `build_docs.py` changes two of its styles in the renderer's script, for the pages and their trusted build alike:
+  behind the open box lies the background colour, so the page does not show through, and the label of the tags
+  is not faded twice. The changed script is named after what it holds, so that a browser does not use an earlier
+  copy of it. A renderer that writes those styles otherwise is refused.
 - The search box and most tints need a browser that knows `light-dark()` and relative colours.
 - Pages are listed in the order of their file names.
 - Mermaid diagrams are off, because the renderer loads their script from another host. For the same
