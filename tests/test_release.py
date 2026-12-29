@@ -341,6 +341,19 @@ class PageGuideTest(ReleaseTest):
         self.assertNotIn("has no", self.problems("v0.4.0", "docs/task.md#on-windows", "on-windows", text=shown))
         self.assertIn("has no", self.problems("v0.5.0", "docs/task.md#on-windows", text="####### On Windows\n"))
 
+    @unittest.expectedFailure
+    def test_a_shortcut_that_the_docs_index_opens_on_github_must_be_in_the_release_of_the_docs(self) -> None:
+        offered = {"docs_start": "docs/index.md", "docs_shortcuts": ["docs/gone.md", "README.md"]}
+        for project, expected in (
+            (self.fallback() | offered, ["sample: release_tag: v0.3.0 has no docs/gone.md", "sample: release_tag: v0.3.0 has no README.md"]),
+            # The build looks for the others in the hosted docs, and leaves out what is not there.
+            (self.fallback("v0.9.0") | self.pin() | offered, ["sample: docs_tag: v0.3.0 has no README.md"]),
+            # Without docs of either kind the project is not on the index.
+            ({key: value for key, value in self.fallback().items() if key != "docs_fallback"} | offered, []),
+        ):
+            with self.subTest(expected):
+                self.assertEqual(check_release.check_pages([project], self.src, self.source), expected)
+
 
 class PromotionTest(ReleaseTest):
     def test_verified_docs_join_the_site_and_replace_those_before_them(self) -> None:
