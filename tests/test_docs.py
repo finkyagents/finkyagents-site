@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import posixpath
@@ -347,6 +348,16 @@ class DocsThemeTest(unittest.TestCase):
         folder = self.sites["/"] / "docs" / "finkydeck" / "assets" / "javascripts"
         return next(folder.glob("bundle.*.js")).read_text(encoding="utf-8")
 
+    def test_the_changed_script_has_a_name_of_its_own_and_every_page_loads_it(self) -> None:
+        # A browser may still hold the script under its earlier name, and the pages accept only the new styles.
+        for base, site in self.sites.items():
+            folder = site / "docs" / "finkydeck"
+            (bundle,) = folder.glob("assets/javascripts/bundle.*.js")
+            self.assertEqual(bundle.name, f"bundle.{hashlib.sha256(bundle.read_bytes()).hexdigest()[:8]}.min.js", base)
+            for page in folder.rglob("*.html"):
+                named = re.findall(r'<script src="[^"]*/?(bundle\.[^"/]+\.js)">', page.read_text(encoding="utf-8"))
+                self.assertEqual(named, [bundle.name], f"{base} {page.relative_to(folder)}")
+
     def search_colours(self) -> Iterator[tuple]:
         """For each theme: the text, the search panel over the page and the muted colour, with the box's opacities."""
         tokens = (CSS / "tokens.css").read_text(encoding="utf-8")
@@ -455,6 +466,15 @@ class DocsBuildTest(unittest.TestCase):
         scripts.mkdir(parents=True)
         (scripts / "bundle.0.min.js").write_text("var style='.r::backdrop{background:#000}';", encoding="utf-8")
         with self.assertRaisesRegex(build.BuildError, "search box"):
+            build_docs.mend_search(self.docs)
+
+    def test_a_renderer_whose_pages_do_not_name_its_script_is_refused(self) -> None:
+        scripts = self.docs / "assets" / "javascripts"
+        scripts.mkdir(parents=True)
+        styles = "".join(old for old, _ in build_docs.SEARCH_STYLES)
+        (scripts / "bundle.0.min.js").write_text(f"var style='{styles}';", encoding="utf-8")
+        (self.docs / "index.html").write_text("<p>No script</p>", encoding="utf-8")
+        with self.assertRaisesRegex(build.BuildError, "no page loads"):
             build_docs.mend_search(self.docs)
 
     def test_a_link_out_of_the_folder_is_refused(self) -> None:
