@@ -180,7 +180,6 @@ class DocsThemeTest(unittest.TestCase):
         # Without scripts it would only be an unseen stop for the Tab key in that row.
         self.assertRegex((CSS / "docs.css").read_text(encoding="utf-8"), r"\.no-js \.finky-top > \.md-top \{\s*display: none;")
 
-    @unittest.skip("needs the next change")
     def test_the_tab_key_passes_the_way_back_to_the_top_while_it_is_not_shown(self) -> None:
         # The renderer only makes the hidden button transparent, so it would still take the focus.
         self.assertRegex(self.media(NARROW), r"\.finky-top > \.md-top\[hidden\] \{\s*visibility: hidden;")

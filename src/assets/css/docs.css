@@ -210,6 +210,11 @@ html {
     display: none;
   }
 
+  /* The renderer only makes the hidden button transparent, and the Tab key would still stop at it. */
+  .finky-top > .md-top[hidden] {
+    visibility: hidden;
+  }
+
   [dir] .md-top {
     top: 0.2rem !important;
     bottom: auto;
