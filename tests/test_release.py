@@ -1,6 +1,8 @@
 import base64
+import contextlib
 import hashlib
 import http.server
+import io
 import json
 import os
 import re
@@ -256,6 +258,18 @@ class RenderedPromotionTest(ReleaseTest):
             self.assertEqual(contents(self.work / "built"), before)
 
 
+    @unittest.skip("llms.txt does not link a nested README as its folder's page yet")
+    def test_a_nested_readme_is_linked_as_its_folder_s_page(self) -> None:
+        (self.repository / "docs" / "setup").mkdir()
+        self.commit("# Setup\n\n## Requirements\n", "docs/setup/README.md")
+        project = self.release("# Guides\n")
+        path = "docs/setup/README.md#requirements"
+        project["guides"].append({"title": "Requirements", "path": path})
+        self.publish_docs(project)
+        address = build.guide_address(project, path, "v0.3.0", "v0.3.0", self.site)
+        self.assertEqual(address, "/docs/finkydeck/setup/#requirements")
+        self.assertIn(f"- [Requirements]({address})", (self.site / "llms.txt").read_text(encoding="utf-8"))
+
     def test_the_sitemap_is_the_site_s_own_and_a_comment_keeps_no_guide_out_of_it(self) -> None:
         for noindex in (True, False):
             with self.subTest(noindex=noindex):
@@ -265,6 +279,39 @@ class RenderedPromotionTest(ReleaseTest):
                 self.assertEqual(found, ["sitemap.xml"])
                 listed = (self.site / "sitemap.xml").read_text(encoding="utf-8")
                 self.assertEqual("<loc>https://example.org/docs/finkydeck/</loc>" in listed, not noindex)
+
+
+@unittest.skip("the release check does not read a page's guides yet")
+class PageGuideTest(ReleaseTest):
+    """The guides a project's page names must be in the release it describes, whatever the hosted docs hold."""
+
+    def problems(self, tag: str, path: str) -> str:
+        """What the release check says of a page that names the guide, with docs still pinned to 0.3.0."""
+        page = self.src / "pages" / "sample" / "index.html"
+        page.parent.mkdir(exist_ok=True)
+        page.write_text(PAGE.format(f'<a href="{{{{ guide {path} }}}}">Guide</a>'), encoding="utf-8")
+        self.git("tag", tag)
+        self.publish(tag)
+        project = {**self.fallback(tag), "docs_tag": "v0.3.0", "docs_commit": self.first}
+        entry = "".join(f"{key} = {json.dumps(value)}\n" for key, value in project.items())
+        (self.work / "projects.toml").write_text(f"[[project]]\n{entry}", encoding="utf-8")
+        errors = io.StringIO()
+        with mock.patch.object(check_release, "ROOT", self.work), contextlib.redirect_stderr(errors), contextlib.redirect_stdout(io.StringIO()):
+            status = check_release.main(self.source)
+        self.assertEqual(status, 1 if errors.getvalue() else 0)
+        return errors.getvalue()
+
+    def test_a_newer_release_without_a_named_heading_or_file_is_refused(self) -> None:
+        self.commit("# Task\n\n## On Windows\n", "docs/task.md")
+        self.assertEqual(self.problems("v0.4.0", "docs/task.md#on-windows"), "")
+        self.commit("# Task\n", "docs/task.md")
+        self.assertIn("sample: release_tag: v0.5.0 has no docs/task.md#on-windows", self.problems("v0.5.0", "docs/task.md#on-windows"))
+        self.commit(None, "docs/task.md")
+        self.assertIn("sample: release_tag: v0.6.0 has no docs/task.md", self.problems("v0.6.0", "docs/task.md"))
+
+    def test_a_readme_beside_an_index_has_no_page_of_its_own(self) -> None:
+        self.commit("# Readme\n", "docs/README.md")
+        self.assertIn("docs/README.md is not rendered beside index.md", self.problems("v0.4.0", "docs/README.md"))
 
 
 class PromotionTest(ReleaseTest):
