@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build  # noqa: E402
 import build_docs  # noqa: E402
 import check_site  # noqa: E402
+from test_components import Tree, classes  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "docs-fixture"
 CSS = ROOT / "src" / "assets" / "css"
@@ -23,7 +24,8 @@ PROJECT = {"slug": "finkydeck", "name": "Sample & Co", "repository": "example/sa
 NESTED = "guide/settings/limits/index.html"
 PAGES = ("index.html", NESTED, "404.html")
 TASK = "guide/first-task/index.html"
-NARROW = "screen and (max-width: 59.984375em)"
+NARROW = "screen and (width < 60em)"
+WIDE = "print, (width >= 60em)"
 
 
 def luminance(lightness: float, chroma: float, hue: float) -> float:
@@ -148,10 +150,16 @@ class DocsThemeTest(unittest.TestCase):
 
     def test_each_width_shows_one_set_of_the_site_s_links(self) -> None:
         # A popover that is open when the screen widens stays over the page unless it is not shown at all.
-        wide = self.media("print, (min-width: 60em)")
+        wide = self.media(WIDE)
         self.assertRegex(wide, r"\.finky-bar \.finky-open,\s*\.finky-bar \.finky-links\[popover\],[^{}]*\{\s*display: none;")
         self.assertRegex(wide, r"\.finky-bar \.finky-links \{\s*display: flex;")
         self.assertRegex(self.media(NARROW), r"\.finky-bar \.finky-inline \{\s*display: none;")
+
+    def test_no_width_shows_both_sets_of_the_site_s_links(self) -> None:
+        # Zoom gives widths between whole pixels, so the two queries have to meet with nothing between.
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        queries = [query for query in re.findall(r"@media ([^{]+) \{", styles) if "em)" in query and "76." not in query]
+        self.assertEqual(queries, [WIDE, NARROW])
 
     def test_back_to_top_is_reached_from_the_row_at_the_top_of_a_phone(self) -> None:
         for name in (NESTED, TASK):
@@ -160,7 +168,7 @@ class DocsThemeTest(unittest.TestCase):
             self.assertEqual((header.count('data-md-component="top"'), rest.count('data-md-component="top"')), (1, 1))
             self.assertLess(header.index('class="finky-top"'), header.index('data-md-component="top"'))
         self.assertRegex(self.media(NARROW), r"\.md-main > \.md-top \{\s*display: none;")
-        self.assertRegex(self.media("print, (min-width: 60em)"), r"\.finky-top > \.md-top[^{}]*\{\s*display: none;")
+        self.assertRegex(self.media(WIDE), r"\.finky-top > \.md-top[^{}]*\{\s*display: none;")
         # Without scripts it would only be an unseen stop for the Tab key in that row.
         self.assertRegex((CSS / "docs.css").read_text(encoding="utf-8"), r"\.no-js \.finky-top > \.md-top \{\s*display: none;")
 
@@ -180,6 +188,13 @@ class DocsThemeTest(unittest.TestCase):
         self.assertNotRegex(row[0], r"flex-(?:direction|wrap|flow)")
         self.assertRegex(narrow, r"\.finky-top \.md-header \{\s*position: static;\s*flex: 1;\s*min-width: 0;")
         self.assertRegex(narrow, r"\.finky-bar \{\s*order: 1;\s*align-self: center;\s*width: auto;")
+
+    def test_the_site_s_links_and_the_renderer_s_header_are_in_the_row_that_stays(self) -> None:
+        for name in (*PAGES, TASK):
+            rows = [part for part in Tree(self.page("/", name)).root.iter() if "finky-top" in classes(part)]
+            self.assertEqual(len(rows), 1, name)
+            parts = [kind for child in rows[0] for kind in classes(child) if kind in ("finky-bar", "md-header")]
+            self.assertEqual(parts, ["finky-bar", "md-header"], name)
 
     def test_no_control_floats_over_the_text_on_a_narrow_screen(self) -> None:
         styles = (CSS / "docs.css").read_text(encoding="utf-8")
