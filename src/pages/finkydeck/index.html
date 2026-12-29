@@ -71,7 +71,7 @@
         </li>
         <li>
           <h3>Read the change</h3>
-          <p>Read the report, the Tests tab, the findings and the changes.</p>
+          <p>Read the report and the changes. Check the test results in the Tests tab and the reviewer's findings, where there are any.</p>
           <div class="example-note">
             <p class="example-quiet">suggestion · src/limits.test.ts:12</p>
             <p><strong>No test covers a bucket that refills mid-window</strong></p>
@@ -141,7 +141,7 @@
         <li>Make the <a href="{{ guide docs/first-task.md#1-make-the-starting-repository }}">starting repository</a>, push it to your GitHub account and open its folder in VS Code. Run <strong>FinkyDeck: Add workspace folder as project</strong>, then do what <strong>Setup</strong> in the sidebar lists.</li>
         <li>In <strong>FinkyDeck: Settings</strong>, set the project's <code>test</code> command to <code>python3 -m unittest -v</code>. Without one, no tests run. On Windows leave it empty and follow <a href="{{ guide docs/first-task.md#on-windows }}">the guide's steps for Windows</a>.</li>
         <li>Press <strong>New task</strong> and fill in the form: <a href="{{ guide docs/first-task.md#3-queue-the-task }}">Queue the task</a>. Then press <strong>Add to queue</strong>.</li>
-        <li>Open the task when it is ready: <a href="#inspect">What to inspect</a>. On macOS, <strong>Tests</strong> must say <strong>Passed</strong> for the latest round in <strong>Attempts</strong>, with <code>exit code 0</code>. Then read the diff in <strong>Changes</strong>: <a href="{{ guide docs/first-task.md#5-read-the-change }}">Read the change</a>. On Windows there is no <strong>Tests</strong> tab: once you have read the diff, run <code>py -m unittest -v</code> yourself in <code>.claude/worktrees/deck-&lt;id&gt;</code>; it must end in <code>OK</code>. This runs what the agent wrote as you, with no sandbox.</li>
+        <li>Open the task when it is ready: <a href="#inspect">What to inspect</a>. On macOS, <strong>Tests</strong> must say <strong>Passed</strong> for the latest round in <strong>Attempts</strong>, with <code>exit code 0</code>. Then read the diff in <strong>Changes</strong>: <a href="{{ guide docs/first-task.md#5-read-the-change }}">Read the change</a>. On Windows there is no <strong>Tests</strong> tab: once you have read the diff, run the tests yourself. This runs what the agent wrote as you, with no sandbox. The command is <code>py -m unittest -v</code>, in <code>.claude/worktrees/deck-&lt;id&gt;</code>; it must end in <code>OK</code>.</li>
         <li>You can stop here. The deck puts nothing of the task on GitHub until you press <strong>Accept: open pull request</strong>.</li>
       </ol>
       <p>With a project of your own: <a href="{{ guide docs/getting-started.md }}">Get started</a>.</p>
