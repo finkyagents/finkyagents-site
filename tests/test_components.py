@@ -13,7 +13,7 @@ import build  # noqa: E402
 import check_site  # noqa: E402
 
 APPROVED = {*build.STATUSES.values()}
-COMPONENTS = {"steps": "ol", "flow": "ol", "figure": "figure", "example": "figure", "table-scroll": "div"}
+COMPONENTS = {"steps": "ol", "flow": "ol", "figure": "figure", "example": "figure", "columns": "div", "table-scroll": "div"}
 
 
 class Tree(HTMLParser):
@@ -107,15 +107,23 @@ class StyleGuideComponentsTest(unittest.TestCase):
                     self.assertEqual({child.tag for child in element}, {"li"})
                     self.assertTrue(all(text(item) for item in element))
 
-    def test_flow_order_is_told_by_numbers_and_arrows_point_only_down_a_column(self) -> None:
+    def test_flow_is_numbered_in_a_row_that_never_wraps_or_in_a_column(self) -> None:
         # In a row that wraps, the arrow of a row's last box would point at nothing.
         flow = rule(self.styles, ".flow")
         self.assertNotIn("list-style: none", flow)
-        self.assertIn("display: list-item;", rule(flow, "li"))
-        column = rule(flow, "@media (width < 41rem)")
-        self.assertIn("flex-direction: column;", column)
-        self.assertIn("::after", column)
-        self.assertNotIn("::after", flow.replace(column, ""))
+        self.assertIn("display: list-item;", rule(flow, "> li"))
+        self.assertIn("::after", flow)
+        row = rule(flow, "@media (width >= 60rem)")
+        self.assertIn("grid-auto-flow: column;", row)
+        self.assertNotIn("grid-auto-flow", flow.replace(row, ""))
+        self.assertNotIn("wrap: wrap", flow)
+
+    def test_columns_are_in_reading_order_until_the_screen_is_wide(self) -> None:
+        columns = rule(self.styles, ".columns")
+        wide = rule(columns, "@media (width >= 60rem)")
+        self.assertIn("repeat(2, minmax(0, 1fr))", wide)
+        self.assertIn("grid-template-columns: minmax(0, 1fr);", columns.replace(wide, ""))
+        self.assertNotIn("order:", columns)
 
     def test_a_step_holds_a_command(self) -> None:
         commands = [text(code) for element in self.shown("steps") for code in element.findall("li/div/pre/code")]
@@ -176,12 +184,21 @@ class StyleGuideComponentsTest(unittest.TestCase):
         # "Name" stands for a product's name, as on the other blue field.
         self.assertEqual(unmarked_text(field), ["Name"])
 
+    def test_table_fits_a_phone_and_hidden_columns_leave_a_shadow_at_the_edge(self) -> None:
+        # 16rem is the room on a screen 320 pixels wide. Only larger text makes the table scroll there.
+        table, region = rule(self.styles, ".table"), rule(self.styles, ".table-scroll")
+        self.assertIn("min-width: 16rem;", table)
+        self.assertIn("table-layout: fixed;", rule(table, "@container (width < 40rem)"))
+        # A cover moves with the table and lies over the shadow, which stays: the first layer is on top.
+        self.assertLess(region.rindex("no-repeat local,"), region.index("var(--shade), transparent)"))
+        for edge in ("left", "right"):
+            self.assertRegex(region, rf"var\(--card\) 50%, transparent\) {edge} / \S+ 100% no-repeat local,")
+            self.assertRegex(region, rf"var\(--shade\), transparent\) {edge} / \S+ 100% no-repeat,")
+
     def test_wide_table_scrolls_in_its_region_and_the_caption_stays(self) -> None:
         region, table = rule(self.styles, ".table-scroll"), rule(self.styles, ".table")
         for declaration in ("overflow-x: auto;", "container-type: inline-size;"):
             self.assertIn(declaration, region)
-        # Without a least width the columns would squeeze instead of scrolling.
-        self.assertIn("min-width: 40rem;", table)
         for declaration in ("position: sticky;", "left: 0;", "width: 100cqi;"):
             self.assertIn(declaration, rule(table, "caption"))
 

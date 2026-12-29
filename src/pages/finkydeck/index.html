@@ -53,8 +53,52 @@
     </div>
   </section>
 
-  <section class="section" aria-labelledby="need">
+  <section class="section section-muted" aria-labelledby="flow">
     <div class="container stack">
+      <h2 id="flow">How a task moves</h2>
+      <ol class="flow">
+        <li>
+          <h3>Queue the task</h3>
+          <p>The worker runs as you. Its worktree keeps the change apart from your files, but it is not a sandbox. Run only issues you have read. Windows has no sandbox for your project's commands. Leave <code>test</code> and <code>prepare</code> empty there, or the task is held; <code>lint</code> is skipped.</p>
+          <p>Press <strong>New task</strong>. Choose your project and <strong>Development</strong>.</p>
+          <div class="example-note">
+            <p><strong>Add rate limiting to the public API</strong></p>
+            <p class="example-quiet">app · Development · made-up data</p>
+          </div>
+          <p>Enter that as <strong>Title</strong>. Under <strong>What should the agent do?</strong>, write what you want, such as: “Limit how often one client may call the public API. Answer 429 with Retry-After.” Then press <strong>Add to queue</strong>.</p>
+          <p>Each task works in its own git worktree, <code>.claude/worktrees/deck-&lt;id&gt;</code>, on a branch of its own. Your branch stays as you left it.</p>
+          <p><a href="#first-task">Your first task</a></p>
+        </li>
+        <li>
+          <h3>Read the change</h3>
+          <p>Read the report and the changes. Check the test results in the Tests tab and the reviewer's findings, where there are any.</p>
+          <div class="example-note">
+            <p class="example-quiet">suggestion · src/limits.test.ts:12</p>
+            <p><strong>No test covers a bucket that refills mid-window</strong></p>
+            <p>A refill bug would still pass the suite.</p>
+          </div>
+          <p>Linting, the tests and the review are optional: a project with no <code>lint</code> command, no <code>test</code> command or no reviewer skips that step. <a href="{{ guide docs/workflows.md#how-a-task-moves }}">Workflows</a>.</p>
+          <p><a href="#inspect">What to inspect</a></p>
+        </li>
+        <li class="flow-you">
+          <h3>Your decision</h3>
+          <div class="example-note">
+            <p class="example-status">Ready to accept, Codex approved</p>
+          </div>
+          <ul>
+            <li><strong>Accept: open pull request</strong>. After you confirm, the deck pushes the branch and opens a pull request.</li>
+            <li><strong>Send back for another round</strong>. You say what to change.</li>
+            <li><strong>Reject, keep branch</strong>. The task ends. Its session is stopped and its worktree removed, with anything not committed in it.</li>
+            <li><strong>Merge pull request</strong>. Only once the pull request is open, as a second decision.</li>
+          </ul>
+          <p><a href="{{ guide docs/first-task.md#what-each-button-does }}">What each button does</a></p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <div class="section container columns">
+    <section class="stack" aria-labelledby="need">
       <h2 id="need">What you need</h2>
       <ul>
         <li>macOS or Windows, with desktop VS Code 1.90 or later, Python 3.11 or later, and Git. Linux and WSL are not supported.</li>
@@ -62,11 +106,17 @@
         <li>A worker agent, installed and signed in: Claude Code or the Copilot CLI.</li>
         <li>If your project uses a reviewer, that agent too: Codex, Claude Code or the Copilot CLI.</li>
       </ul>
-    </div>
-  </section>
-
-  <section class="section section-muted" aria-labelledby="install">
-    <div class="container stack">
+    </section>
+    <section class="stack" aria-labelledby="limits">
+      <h2 id="limits">Limits</h2>
+      <ul>
+        <li>{{ release_tag }} is a preview for macOS and Windows. Linux and WSL are not supported.</li>
+        <li>Windows has no sandbox for your project's commands. Leave <code>test</code> and <code>prepare</code> empty there, or the task is held; <code>lint</code> is skipped. <a href="{{ guide docs/getting-started.md#what-each-system-runs }}">What each system runs</a>.</li>
+        <li>It needs a local window that you trust, not a remote one or Restricted Mode.</li>
+        <li>The worker runs as you. Its worktree keeps the change apart from your files, but it is not a sandbox. Run only issues you have read. <a href="{{ guide SECURITY.md }}">Security policy</a>.</li>
+      </ul>
+    </section>
+    <section class="stack columns-all" aria-labelledby="install">
       <h2 id="install">Install</h2>
       <p>From the Marketplace, or with this command:</p>
       <div class="terminal">
@@ -78,24 +128,20 @@
         <pre tabindex="0"><code>code --install-extension finkydeck-{{ release_version }}.vsix</code></pre>
         <!-- include: copy-button -->
       </div>
-    </div>
-  </section>
+    </section>
+  </div>
 
-  <section class="section" aria-labelledby="first-task">
+  <section class="section section-muted" aria-labelledby="first-task">
     <div class="container stack">
       <h2 id="first-task">Your first task</h2>
-      <p>You ask an agent for three more test cases in a small repository of your own, and check what comes back. The full guide has the starting files and what to expect: <a href="{{ guide docs/first-task.md }}">Your first development task</a>.</p>
+      <p>You ask an agent for three more test cases in a small repository of your own, and check what comes back. The full guide has the starting files, the prompt and what to expect: <a href="{{ guide docs/first-task.md }}">Your first development task</a>.</p>
+      <p>The worker runs as you. Its worktree keeps the change apart from your files, but it is not a sandbox. Run only issues you have read.</p>
       <ol class="steps">
         <li>Open FinkyDeck in the Activity Bar and press <strong>Start the deck</strong>. If FinkyDeck is not there, VS Code does not trust the open folder yet.</li>
         <li>Make the <a href="{{ guide docs/first-task.md#1-make-the-starting-repository }}">starting repository</a>, push it to your GitHub account and open its folder in VS Code. Run <strong>FinkyDeck: Add workspace folder as project</strong>, then do what <strong>Setup</strong> in the sidebar lists.</li>
         <li>In <strong>FinkyDeck: Settings</strong>, set the project's <code>test</code> command to <code>python3 -m unittest -v</code>. Without one, no tests run. On Windows leave it empty and follow <a href="{{ guide docs/first-task.md#on-windows }}">the guide's steps for Windows</a>.</li>
-        <li>Press <strong>New task</strong>. Choose your project and <strong>Development</strong>, and give the task the title <code>Cover three slugify cases</code>. Under <strong>What should the agent do?</strong> enter this, then press <strong>Add to queue</strong>. On Windows, write <code>py -m unittest -v</code> in the prompt in place of <code>python3 -m unittest -v</code>.
-          <div class="terminal">
-            <pre tabindex="0"><code>Add tests to test_slug.py for slugify in slug.py: an empty string, leading and trailing spaces, and repeated separators. Do not change slug.py. Run `python3 -m unittest -v` and make it pass.</code></pre>
-            <!-- include: copy-button -->
-          </div>
-        </li>
-        <li>Open the task when it is ready. On macOS, <strong>Tests</strong> must say <strong>Passed</strong> for the latest round in <strong>Attempts</strong>, with <code>exit code 0</code>. <strong>Changes</strong> must list <code>test_slug.py</code> and not <code>slug.py</code>. Read the diff: each of the three cases must be there. On Windows there is no <strong>Tests</strong> tab: once you have read the diff, run <code>py -m unittest -v</code> yourself in <code>.claude/worktrees/deck-&lt;id&gt;</code>; it must end in <code>OK</code>. This runs what the agent wrote as you, with no sandbox.</li>
+        <li>Press <strong>New task</strong> and fill in the form: <a href="{{ guide docs/first-task.md#3-queue-the-task }}">Queue the task</a>. Then press <strong>Add to queue</strong>.</li>
+        <li>Open the task when it is ready: <a href="#inspect">What to inspect</a>. On macOS, <strong>Tests</strong> must say <strong>Passed</strong> for the latest round in <strong>Attempts</strong>, with <code>exit code 0</code>. Then read the diff in <strong>Changes</strong>: <a href="{{ guide docs/first-task.md#5-read-the-change }}">Read the change</a>. On Windows there is no <strong>Tests</strong> tab: once you have read the diff, run the tests yourself. This runs what the agent wrote as you, with no sandbox. The command is <code>py -m unittest -v</code>, in <code>.claude/worktrees/deck-&lt;id&gt;</code>; it must end in <code>OK</code>.</li>
         <li>You can stop here. The deck puts nothing of the task on GitHub until you press <strong>Accept: open pull request</strong>.</li>
       </ol>
       <p>With a project of your own: <a href="{{ guide docs/getting-started.md }}">Get started</a>.</p>
@@ -104,27 +150,10 @@
     </div>
   </section>
 
-  <section class="section section-muted" aria-labelledby="flow">
-    <div class="container stack">
-      <h2 id="flow">How a task moves</h2>
-      <p>Each task works in its own git worktree, <code>.claude/worktrees/deck-&lt;id&gt;</code>, on a branch of its own. Your branch stays as you left it.</p>
-      <ol class="flow">
-        <li>Queued</li>
-        <li>Working <span class="text-caption">the worker, in the task's worktree</span></li>
-        <li>Linting <span class="text-caption">your project's command, if it has one, in a sandbox on macOS</span></li>
-        <li>Running tests <span class="text-caption">your project's command, if it has one, in a sandbox on macOS</span></li>
-        <li>Reviewing <span class="text-caption">the reviewer, if you use one</span></li>
-        <li class="flow-you">Ready for you <span class="text-caption">your decision: Accept opens a pull request</span></li>
-        <li class="flow-you">PR open <span class="text-caption">your decision: Merge</span></li>
-        <li>Merged</li>
-      </ol>
-    </div>
-  </section>
-
   <section class="section" aria-labelledby="inspect">
     <div class="container stack">
       <h2 id="inspect">What to inspect</h2>
-      <p>Ready means that the work waits for you. It does not mean that tests passed. Read the report, the Tests tab, the findings and the changes. Then accept the work, send it back or reject it. If your project's lint command failed, the status line says that first.</p>
+      <p>Ready means that the work waits for you. It does not mean that tests passed. Read the report and the changes. Check the test results in the Tests tab and the reviewer's findings, where there are any. Then accept the work, send it back or reject it. If your project's lint command failed, the status line says that first.</p>
       <figure class="figure">
         <img src="/assets/img/finkydeck/task-page.svg" alt="A task page ready for review: its status, the Accept, Send back and Reject buttons, and the reviewer's two findings, each with a file and line" width="960" height="640" loading="lazy">
         <figcaption class="text-muted">A task page with made-up data. The reviewer approved this work; its test result is in the Tests tab. <a href="/assets/img/finkydeck/task-page.svg">Open the picture at full size</a>.</figcaption>
@@ -146,19 +175,7 @@
     </div>
   </section>
 
-  <section class="section section-muted" aria-labelledby="limits">
-    <div class="container stack">
-      <h2 id="limits">Limits</h2>
-      <ul>
-        <li>{{ release_tag }} is a preview for macOS and Windows. Linux and WSL are not supported.</li>
-        <li>Windows has no sandbox for your project's commands. Leave <code>test</code> and <code>prepare</code> empty there, or the task is held; <code>lint</code> is skipped. <a href="{{ guide docs/getting-started.md#what-each-system-runs }}">What each system runs</a>.</li>
-        <li>It needs a local window that you trust, not a remote one or Restricted Mode.</li>
-        <li>The worker runs as you. Run only issues you have read. <a href="{{ guide SECURITY.md }}">Security policy</a>.</li>
-      </ul>
-    </div>
-  </section>
-
-  <section class="section" aria-labelledby="more">
+  <section class="section section-muted" aria-labelledby="more">
     <div class="container stack">
       <h2 id="more">More</h2>
       <ul class="link-list">

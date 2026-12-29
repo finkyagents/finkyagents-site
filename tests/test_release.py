@@ -29,7 +29,8 @@ import stage_docs  # noqa: E402
 PAGE = '<!DOCTYPE html>\n<html lang="en"><head><title>Page</title></head><body><h1>{}</h1></body></html>\n'
 RELEASE = "/repos/example/sample/releases/tags/"
 # The guides that the FinkyDeck page names, with the headings it links to.
-GUIDES = {"docs/first-task.md": "# First task\n\n## 1. Make the starting repository\n\n## On Windows\n", "docs/board.md": "# The board\n",
+GUIDES = {"docs/first-task.md": "# First task\n\n## 1. Make the starting repository\n\n## 3. Queue the task\n\n## 5. Read the change\n\n"
+          "## What each button does\n\n## On Windows\n", "docs/board.md": "# The board\n", "docs/workflows.md": "# Workflows\n\n## How a task moves\n",
           "docs/getting-started.md": "# Get started\n\n## What each system runs\n", "SECURITY.md": "# Security policy\n"}
 
 
