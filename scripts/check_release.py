@@ -23,6 +23,7 @@ import tempfile
 import urllib.error
 import urllib.request
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,6 +32,19 @@ from stage_docs import git
 
 # What GitHub's API says of a release whose tag and files can no longer change.
 STATE = {"draft": False, "prerelease": False, "immutable": True}
+# What holds no heading, whichever starts first. A code block ends at a fence of its own character and at least
+# its length, or with the file. A comment that opens a line ends at "-->" or with the file; one inside a line ends
+# in its own paragraph, or is text. A code span is matched only so that a "<!--" in it opens nothing.
+HIDDEN = re.compile(
+    r"\A---[ \t]*\n.*?^---[ \t]*$"
+    r"|^ {0,3}(?=(?:```+[^`\n]*$|~~~))(?P<fence>(?P<mark>`|~)(?P=mark){2,}).*?(?:^ {0,3}(?P=fence)(?P=mark)*[ \t]*$|\Z)"
+    r"|(?P<code>(?<!`)(?P<ticks>`+)(?!`)[^\n]+?(?<!`)(?P=ticks)(?!`))"
+    r"|^ {0,3}<!--.*?(?:-->|\Z)"
+    r"|<!--(?:(?!\n[ \t]*\n|\n {0,3}#).)*?-->",
+    re.MULTILINE | re.DOTALL,
+)
+BREAK = re.compile(r" {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*")
+BLOCK = re.compile(r" {0,3}(?:[>|<]|(?:[-*+]|\d+[.)])(?:[ \t]|$))")
 
 
 @dataclass(frozen=True)
@@ -142,13 +156,39 @@ def check_fallback(project: dict, source: Source = GITHUB) -> None:
     read(f"{source.web}{repository}/tree/{tag}/docs")
 
 
+def visible(text: str) -> str:
+    """A Markdown file without what GitHub shows no heading of: front matter, code blocks and comments."""
+
+    def kept(match: re.Match[str]) -> str:
+        return match["code"] or ""
+
+    return HIDDEN.sub(kept, text)
+
+
+def headings(text: str) -> Iterator[str]:
+    """The titles of a Markdown file's headings, written with "#" or underlined, in their order."""
+    paragraph: list[str] = []
+    # Lines of a list, a quote, a table or HTML, up to a blank line: an underline there makes no heading.
+    block = False
+    for line in visible(text).splitlines():
+        if atx := re.match(r"#+ +(.+?)\s*$", line):
+            yield atx[1]
+            paragraph, block = [], False
+        elif paragraph and re.fullmatch(r" {0,3}(=+|-+)[ \t]*", line):
+            yield " ".join(paragraph)
+            paragraph = []
+        elif not line.strip() or BREAK.fullmatch(line):
+            paragraph, block = [], False
+        elif block or BLOCK.match(line) or (not paragraph and line.startswith(("    ", "\t"))):
+            paragraph, block = [], True
+        else:
+            paragraph.append(line.strip())
+
+
 def sections(text: str) -> dict[str, str]:
     """A Markdown file's headings in their order, each under the fragment that GitHub gives it."""
     found, seen = {}, Counter()
-    # A line in a code block is no heading. The block ends at a fence of its own character and at least its
-    # length, or with the file.
-    fenced = r"(?ms)^ {0,3}(?=(?:```+[^`\n]*$|~~~))((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\Z)"
-    for title in re.findall(r"(?m)^#+ +(.+?)\s*$", re.sub(fenced, "", text)):
+    for title in headings(text):
         title = title.replace("`", "")
         fragment = numbered = re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
         # A fragment belongs to one heading, also when it reads like another heading's numbered one.
@@ -179,8 +219,9 @@ def missing_guides(project: dict, page: str, source: Source) -> list[str]:
             if anchor and anchor not in sections(git(folder, "show", f"{commit}:{file}").decode("utf-8", "replace")):
                 found.append(f"{tag} has no {path}")
             index = file.removesuffix("README.md") + "index.md"
-            # The hosted docs show index.md as the folder's page, so a link to the README would open the other file.
-            if file.startswith("docs/") and file.endswith("/README.md") and index in files:
+            # Hosted docs of this release show index.md as the folder's page, so a link to the README would open the other file.
+            hosted = project.get("docs_tag") == tag and file.startswith("docs/")
+            if hosted and file.endswith("/README.md") and index in files:
                 found.append(f"{file} is not rendered beside index.md in {tag}")
     return found
 

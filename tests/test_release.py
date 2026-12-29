@@ -269,7 +269,6 @@ class RenderedPromotionTest(ReleaseTest):
         self.assertEqual(address, "/docs/finkydeck/setup/#requirements")
         self.assertIn(f"- [Requirements]({address})", (self.site / "llms.txt").read_text(encoding="utf-8"))
 
-    @unittest.skip("llms.txt does not know which file made a hosted page")
     def test_hosted_docs_give_a_readme_guide_no_page_that_another_file_made(self) -> None:
         (self.repository / "docs" / "setup").mkdir()
         self.commit("# Setup\n\n## Requirements\n", "docs/setup/index.md")
@@ -328,12 +327,10 @@ class PageGuideTest(ReleaseTest):
         self.commit("# Readme\n", "docs/README.md")
         self.assertIn("docs/README.md is not rendered beside index.md", self.problems("v0.4.0", "docs/README.md", hosted=True))
 
-    @unittest.skip("the release check refuses the README whatever the pin")
     def test_a_readme_beside_an_index_is_read_on_github_when_the_docs_are_of_another_release(self) -> None:
         self.commit("# Readme\n", "docs/README.md")
         self.assertEqual(self.problems("v0.4.0", "docs/README.md"), "")
 
-    @unittest.skip("the release check reads headings in comments")
     def test_a_heading_that_is_commented_out_is_refused(self) -> None:
         hidden = ("<!--\n## On Windows\n-->\n", "<!--\n## On Windows\n", "Text <!--\nOn Windows\n--> more.\n")
         for minor, text in enumerate(hidden, start=4):
@@ -341,14 +338,12 @@ class PageGuideTest(ReleaseTest):
                 self.commit(f"# Task\n\n{text}", "docs/task.md")
                 self.assertIn("has no docs/task.md#on-windows", self.problems(f"v0.{minor}.0", "docs/task.md#on-windows"))
 
-    @unittest.skip("the release check does not read comments")
     def test_a_heading_after_text_that_only_looks_like_a_comment_is_found(self) -> None:
         shown = ("Write `<!--` to hide text.\n", "```\n<!--\n```\n", "<!-- ## Old -->\n", "An <!-- arrow.\n")
         text = "\n".join(("# Task\n", *shown, "## On Windows <!-- kept -->\n"))
         self.commit(text, "docs/task.md")
         self.assertEqual(self.problems("v0.4.0", "docs/task.md#on-windows"), "")
 
-    @unittest.skip("the release check reads no underlined heading")
     def test_an_underlined_heading_is_found(self) -> None:
         self.commit("---\ntitle: Task\n---\n\nTask\n====\n\nOn\nWindows\n-------\n\n## Notes\n\nNotes\n---\n", "docs/task.md")
         for minor, anchor in enumerate(("task", "on-windows", "notes-1"), start=4):

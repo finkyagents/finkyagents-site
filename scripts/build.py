@@ -20,7 +20,7 @@ import re
 import shutil
 import sys
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote
@@ -407,11 +407,19 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
 
 
 def write_pages(
-    src: Path, projects: list[dict], out: Path, base: str, site_url: str, noindex: bool, pins: Mapping[str, str]
+    src: Path,
+    projects: list[dict],
+    out: Path,
+    base: str,
+    site_url: str,
+    noindex: bool,
+    pins: Mapping[str, str],
+    sources: Mapping[str, Collection[str]] | None = None,
 ) -> list[str]:
     """Write the site's own pages and the files that list its pages, and return the addresses in the sitemap.
     `pins` maps a project's slug to the release of its docs, which must be in `out` already: every link to
-    hosted docs, and the page that lists them, is written for these projects and no other."""
+    hosted docs, and the page that lists them, is written for these projects and no other. `sources` maps such a
+    project's slug to the Markdown files its docs have pages of."""
     root = f"{site_url.rstrip('/')}{base}"
     noindex = noindex or base != "/"
     partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
@@ -444,7 +452,7 @@ def write_pages(
     listed = write_sitemap(out, base, site_url)
     robots = f"User-agent: *\nAllow: /\n\nSitemap: {root}sitemap.xml\n"
     (out / "robots.txt").write_text(robots, encoding="utf-8")
-    llms.write(out, projects, base, pins)
+    llms.write(out, projects, base, pins, sources)
     return listed
 
 

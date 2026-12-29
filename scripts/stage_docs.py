@@ -7,6 +7,7 @@ nothing is checked out, and no file of the project is run or read as configurati
 
     <out>/<project>/site     its docs, as they would be served at docs/<project>/ of the site
     <out>/<project>/trusted  the same pages with none of its text and files: what the renderer writes itself
+    <out>/<project>/sources.txt  the Markdown files that the pages were made from, one on each line
 
 Docs that add anything that runs to their trusted pages are refused. A failure leaves no staging folder, and no
 copy of the source is kept. promote_docs.py stages the docs the same way, in a folder of its own, before it puts
@@ -33,6 +34,8 @@ KEPT = {".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"}
 NOT_DOCS = {"images/social-preview.png"}
 # Marks a staging folder: the next run may replace it.
 MARKER = ".staged-docs"
+# Names, beside a project's two folders, the files its pages were made from.
+SOURCES = "sources.txt"
 # A Git tree may hold any name, ".." too, so a name is checked before it becomes a path on this machine.
 NAME = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*", re.ASCII)
 # What a project writes under the title of docs/index.md for readers of its main branch: a block quote
@@ -108,6 +111,14 @@ def without_notice(files: dict[str, bytes]) -> dict[str, bytes]:
     return files
 
 
+def page_sources(files: dict[str, bytes]) -> list[str]:
+    """The Markdown files that get a page of their own. A README.md beside an index.md gets none: the folder's
+    page is made of the index."""
+    pages = (name for name in files if name.endswith(".md"))
+    shadowed = {name for name in files if PurePosixPath(name).name == "README.md" and name.removesuffix("README.md") + "index.md" in files}
+    return sorted(f"docs/{name}" for name in pages if name not in shadowed)
+
+
 def write(files: dict[str, bytes], folder: Path) -> Path:
     for name, content in files.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
@@ -123,6 +134,7 @@ def stage_project(project: dict, out: Path, base: str, site_url: str, noindex: b
         (work / "git").mkdir()
         files, left_out = read_docs(project, work / "git", source)
         render_checked(project["name"], config, write(without_notice(files), work / "docs"), out / "site", out / "trusted")
+    (out / SOURCES).write_text("\n".join(page_sources(files)), encoding="utf-8")
     return left_out
 
 

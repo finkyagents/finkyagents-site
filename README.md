@@ -233,7 +233,9 @@ writes the address. The page describes `release_tag`, so its guides are always t
 
 The build refuses a file that the project's `guides` do not name, and `promote_docs.py` refuses hosted docs that lack
 the page or the heading. `check_release.py`, which CI runs, refuses a file or heading that a page names and
-`release_tag` lacks, so a link to GitHub opens it too.
+`release_tag` lacks, so a link to GitHub opens it too. It reads headings written with `#` or underlined, and none
+in a comment or a code block. In `/llms.txt`, a guide leads to a hosted page only if the pinned docs made that page
+from the guide's own file.
 
 The rest follows each project's own pin. With one, the docs link of its page leads to `/docs/<slug>/`, and
 its guides in `/llms.txt` and `/docs/<slug>/llms.txt` lead there too, and both list every other page of its
