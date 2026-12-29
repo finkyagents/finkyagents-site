@@ -919,6 +919,47 @@
     list-style: none;
   }
 
+  /* A project on the docs index: its release and where to start, then shortcuts, and under a line the
+     way to all of its guides, so that the few are not taken for the whole. */
+  .docs-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 1rem;
+    margin-top: 2rem;
+    padding: 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--card-foreground);
+    overflow-wrap: anywhere;
+
+    h2,
+    h3 {
+      font-size: 1.75rem;
+      line-height: 2rem;
+    }
+
+    .link-list a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 2.75rem;
+    }
+
+    .all-guides {
+      width: 100%;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (width < 41rem) {
+      .shortcuts {
+        flex-direction: column;
+        gap: 0;
+      }
+    }
+  }
+
   /* A row of icon links; each link is large enough to tap. */
   .social-links {
     display: flex;

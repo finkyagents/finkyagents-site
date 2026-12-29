@@ -341,7 +341,6 @@ class PageGuideTest(ReleaseTest):
         self.assertNotIn("has no", self.problems("v0.4.0", "docs/task.md#on-windows", "on-windows", text=shown))
         self.assertIn("has no", self.problems("v0.5.0", "docs/task.md#on-windows", text="####### On Windows\n"))
 
-    @unittest.expectedFailure
     def test_a_shortcut_that_the_docs_index_opens_on_github_must_be_in_the_release_of_the_docs(self) -> None:
         offered = {"docs_start": "docs/index.md", "docs_shortcuts": ["docs/gone.md", "README.md"]}
         for project, expected in (

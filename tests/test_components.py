@@ -94,7 +94,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
         self.assertTrue(found, f"the style guide shows no {name}")
         return found
 
-    @unittest.expectedFailure
     def test_each_component_is_styled(self) -> None:
         for name in (*COMPONENTS, "flow-you", "table"):
             with self.subTest(name):
@@ -126,7 +125,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
         self.assertIn("grid-template-columns: minmax(0, 1fr);", columns.replace(wide, ""))
         self.assertNotIn("order:", columns)
 
-    @unittest.expectedFailure
     def test_docs_entry_has_one_start_then_shortcuts_that_stack_on_a_phone_then_all_guides(self) -> None:
         for element in self.shown("docs-entry"):
             self.assertEqual([classes(part)[-1] for part in element], ["product-name", "button-primary", "shortcuts", "all-guides"])
@@ -228,7 +226,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
             for row in rows:
                 self.assertEqual([cell.get("scope") for cell in row.findall("th")], ["row"])
 
-    @unittest.expectedFailure
     def test_wording_is_approved_or_marked_as_a_placeholder(self) -> None:
         for name in COMPONENTS:
             for element in self.shown(name):

@@ -2,7 +2,7 @@
 
     python scripts/check_release.py [--guides]
 
---guides asks only about the guides that the pages name; the deploy does, as promote_docs.py checks each pin.
+--guides asks only about the guides that the pages and the docs index name; the deploy does, as promote_docs.py checks each pin.
 
 For a docs pin and for a docs_fallback alike: the release is published, immutable and not a pre-release,
 its tag exists, and no branch has a name that the address of the docs folder could mean instead. Then
@@ -10,6 +10,7 @@ its tag exists, and no branch has a name that the address of the docs folder cou
     docs_tag, docs_commit   the tag leads to that commit, and the commit holds docs/index.md
     docs_fallback           the tag's commit holds a docs folder, and the address itself answers
     release_tag             its commit holds each file and heading that the project's page names with a guide
+    docs_start, docs_shortcuts  so does the commit of the docs that the docs index lists, for those it opens on GitHub
 
 Everything is asked signed out, as a visitor would. A redirect is refused: it means that the repository
 was renamed or moved, and the entry no longer names it.
@@ -27,7 +28,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from build import FIELD, ROOT, BuildError, load_projects
+from build import FIELD, ROOT, BuildError, load_projects, offered
 from stage_docs import git
 
 # What GitHub's API says of a release whose tag and files can no longer change.
@@ -146,12 +147,21 @@ def anchors(repository: str, commit: str, path: str, source: Source) -> list[str
     return re.findall(r'<a [^<>]*\b(?:id|name)="user-content-([^"]*)"', page)
 
 
-def missing_guides(project: dict, page: str, source: Source) -> list[str]:
-    """The guides the page names that release_tag lacks. A build may link them on GitHub there."""
-    named = [field.removeprefix("guide ") for field in FIELD.findall(page) if field.startswith("guide ")]
-    if not (named and "release_tag" in project):
-        return []
-    repository, tag, found = project["repository"], project["release_tag"], []
+def named_guides(project: dict, page: Path) -> dict[str, list[str]]:
+    """The guides that the site may link on GitHub, by the key whose release must hold them: those the project's page names, and
+    those the docs index offers. Hosted docs have the ones under docs/, and the build leaves out what they lack."""
+    fields = FIELD.findall(page.read_text(encoding="utf-8")) if page.is_file() else []
+    named = {"release_tag": [field.removeprefix("guide ") for field in fields if field.startswith("guide ")]}
+    if "docs_tag" in project:
+        named["docs_tag"] = [path for path in offered(project) if not path.startswith("docs/")]
+    elif "docs_fallback" in project:
+        named["release_tag"] += offered(project)
+    return {key: list(dict.fromkeys(paths)) for key, paths in named.items() if paths and key in project}
+
+
+def missing_guides(project: dict, named: list[str], tag: str, source: Source) -> list[str]:
+    """The named guides that the release lacks."""
+    repository, found = project["repository"], []
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         commit = released_commit(repository, tag, folder, source)
@@ -165,16 +175,14 @@ def missing_guides(project: dict, page: str, source: Source) -> list[str]:
 
 
 def check_pages(projects: list[dict], src: Path, source: Source = GITHUB) -> list[str]:
-    """What is wrong with the guides that the projects' pages name, each with the project's slug."""
+    """What is wrong with the guides that the projects' pages and the docs index name, each with the project's slug and the key."""
     problems = []
     for project in projects:
-        page = src / "pages" / project["slug"] / "index.html"
-        try:
-            if page.is_file():
-                found = missing_guides(project, page.read_text(encoding="utf-8"), source)
-                problems += [f"{project['slug']}: release_tag: {problem}" for problem in found]
-        except BuildError as error:
-            problems.append(f"{project['slug']}: release_tag: {error}")
+        for key, named in named_guides(project, src / "pages" / project["slug"] / "index.html").items():
+            try:
+                problems += [f"{project['slug']}: {key}: {problem}" for problem in missing_guides(project, named, project[key], source)]
+            except BuildError as error:
+                problems.append(f"{project['slug']}: {key}: {error}")
     return problems
 
 

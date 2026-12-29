@@ -159,7 +159,6 @@ class RoutesTest(test_release.ReleaseTest):
                 self.assertIn(fallback, self.links("finkydeck/index.html", "main"))
                 self.assertEqual(self.links("other/index.html", "main"), [])
 
-    @unittest.expectedFailure
     def test_a_pin_routes_its_own_project_and_no_other(self) -> None:
         for base in ("/", "/preview/"):
             for fallback in (True, False):
@@ -193,7 +192,6 @@ class RoutesTest(test_release.ReleaseTest):
                 self.assertNotIn("/tree/", pinned)
                 self.assertEqual([name for name in files if name.endswith("/llms.txt")], ["docs/finkydeck/llms.txt"])
 
-    @unittest.expectedFailure
     def test_the_release_shown_is_the_one_of_the_docs(self) -> None:
         self.second_release()
         self.deploy("/", self.project(pin="v0.4.0"), self.project("other", pin="v0.3.0"))
@@ -292,7 +290,6 @@ class RoutesTest(test_release.ReleaseTest):
             self.assertIn(("Source of v99.0.0", "https://github.com/example/sample/tree/v99.0.0"), links)
             self.assertIn(("release v99.0.0", "https://github.com/example/sample/releases/tag/v99.0.0"), links)
 
-    @unittest.expectedFailure
     def test_the_docs_index_opens_the_start_and_each_shortcut_at_the_release_of_the_docs(self) -> None:
         pinned = self.listed()
         self.git("tag", "v99.0.0")
@@ -318,7 +315,6 @@ class RoutesTest(test_release.ReleaseTest):
                 for step, heading in (("4-check-the-test-run", "4. Check the test run"), ("5-read-the-change", "5. Read the change")):
                     self.assertIn(heading, steps[step])
 
-    @unittest.expectedFailure
     def test_the_docs_index_leaves_out_a_guide_that_the_hosted_docs_lack(self) -> None:
         plain = self.project(pin="v0.3.0")
         index = self.deploy("/", plain)["llms.txt"]
@@ -347,7 +343,6 @@ class RoutesTest(test_release.ReleaseTest):
         self.assertEqual([name for name in contents(self.site) if name.startswith("docs/")], [])
         self.assertTrue(all("/blob/v99.0.0/" in address for _, address in self.guide_links()))
 
-    @unittest.expectedFailure
     def test_removing_one_of_two_pins_keeps_the_other(self) -> None:
         self.deploy("/", self.project(pin="v0.3.0"), self.project("other", pin="v0.3.0"))
         files = self.deploy("/", self.project(), self.project("other", pin="v0.3.0"))

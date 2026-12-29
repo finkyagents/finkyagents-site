@@ -15,6 +15,7 @@ asks the same of a build at the root.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import html
 import re
 import shutil
@@ -53,7 +54,7 @@ LOGO = re.compile(r"/assets/img/(?:[\w-]+/)*[\w-]+\.(?:svg|png|webp)")
 GUIDE_PATH = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*\.md(#[\w-]+)?", re.ASCII)
 NOINDEX = '<meta name="robots" content="noindex">'
 CHARSET = '<meta charset="utf-8">'
-# The page that lists the hosted docs. It is built only when there are some.
+# The page that lists the projects' docs. It is built only when some are hosted.
 DOCS_INDEX = "/docs/"
 
 
@@ -82,6 +83,7 @@ def load_projects(path: Path) -> list[dict]:
         if "logo" in project and not (isinstance(project["logo"], str) and LOGO.fullmatch(project["logo"])):
             raise BuildError(f"projects.toml: logo {project['logo']!r} must be an image under /assets/img/")
         check_guides(project)
+        check_offered(project)
     check_featured(projects)
     return projects
 
@@ -152,6 +154,21 @@ def check_guides(project: dict) -> None:
             raise BuildError(f"projects.toml: a guide of {project['name']} needs a title without brackets: {guide!r}")
         if not (isinstance(path, str) and GUIDE_PATH.fullmatch(path)):
             raise BuildError(f"projects.toml: guide {path!r} must be a Markdown file of the repository, such as docs/a.md")
+
+
+def offered(project: dict) -> list[str]:
+    """The guides that the docs index offers for the project: where to start, then the shortcuts."""
+    return [*([project["docs_start"]] if "docs_start" in project else []), *project.get("docs_shortcuts", [])]
+
+
+def check_offered(project: dict) -> None:
+    """Refuse a start or a shortcut that is no entry of the guides, where its title and its file are."""
+    listed = [guide["path"] for guide in project.get("guides", [])]
+    if "docs_start" in project and project["docs_start"] not in listed:
+        raise BuildError(f"projects.toml: {project['name']}: docs_start {project['docs_start']!r} must be the path of one of its guides")
+    shortcuts = project.get("docs_shortcuts", [])
+    if not isinstance(shortcuts, list) or any(path not in listed for path in shortcuts):
+        raise BuildError(f"projects.toml: {project['name']}: docs_shortcuts {shortcuts!r} must be a list of paths of its guides")
 
 
 def fill(template: str, values: dict[str, str]) -> str:
@@ -225,11 +242,26 @@ def guide_values(page: str, project: dict, pin: str | None, site: Path, sources:
     return {field: guide_address(project, field.removeprefix("guide "), tag, pin, site, sources) for field in named}
 
 
-def docs_list(projects: list[dict], partials: dict[str, str], pins: Mapping[str, str]) -> str:
-    """The entries of the docs index: each project with hosted docs, and the release they are of."""
-    hosted = [project for project in projects if project["slug"] in pins]
-    entries = ({**project_values(project), "slug": project["slug"], "docs_tag": pins[project["slug"]]} for project in hosted)
-    return "\n".join(fill(partials["docs-entry"], entry).strip() for entry in entries)
+def docs_entry(project: dict, partials: dict[str, str], pin: str | None, site: Path, sources: Collection[str] | None) -> str:
+    """What the docs index shows of a project: the release of its docs, where to start, shortcuts and the link to all of its guides.
+    Nothing without docs, hosted or on GitHub. The guides are listed as of release_tag, so older hosted docs may lack one: it is left out."""
+    values = page_values(project, partials, pin)
+    if not values["docs_link"]:
+        return ""
+    tag, addresses = pin or project["release_tag"], {}
+    titles = {guide["path"]: html.escape(guide["title"]) for guide in project.get("guides", [])}
+    for path in offered(project):
+        with contextlib.suppress(BuildError):
+            addresses[path] = guide_address(project, path, tag, pin, site, sources)
+    start = project.get("docs_start")
+    shortcuts = "".join(f'<li><a href="{addresses[path]}">{titles[path]}</a></li>' for path in project.get("docs_shortcuts", []) if path in addresses)
+    shown = {
+        "slug": project["slug"],
+        "docs_tag": tag,
+        "start": f'<a class="button button-primary" href="{addresses[start]}">{titles[start]}</a>' if start in addresses else "",
+        "shortcuts": f'<ul class="link-list shortcuts">{shortcuts}</ul>' if shortcuts else "",
+    }
+    return fill(partials["docs-entry"], values | shown).strip()
 
 
 def card_values(project: dict) -> dict[str, str]:
@@ -411,7 +443,7 @@ def write_pages(
 ) -> list[str]:
     """Write the site's own pages and the files that list its pages, and return the addresses in the sitemap.
     `pins` maps a project's slug to the release of its docs, which must be in `out` already: every link to
-    hosted docs, and the page that lists them, is written for these projects and no other. `sources` maps such a
+    hosted docs is written for these projects and no other, and the docs index only when there are some. `sources` maps such a
     project's slug to the Markdown files its docs have pages of."""
     root = f"{site_url.rstrip('/')}{base}"
     noindex = noindex or base != "/"
@@ -421,7 +453,8 @@ def write_pages(
     owners = {f"/{project['slug']}/": project for project in projects}
     values["/"] = {"opening_action": opening_action(projects, partials)}
     if pins:
-        values[DOCS_INDEX] = {"docs_list": docs_list(projects, partials, pins)}
+        entries = (docs_entry(project, partials, pins.get(project["slug"]), out, (sources or {}).get(project["slug"])) for project in projects)
+        values[DOCS_INDEX] = {"docs_list": "\n".join(entries)}
 
     for source in sorted((src / "pages").rglob("*.html")):
         relative = source.relative_to(src / "pages")

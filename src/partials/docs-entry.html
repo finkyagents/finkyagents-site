@@ -1,1 +1,6 @@
-<li><a href="/docs/{{ slug }}/">{{ name }} · {{ docs_tag }}</a></li>
+<section class="docs-entry" aria-labelledby="{{ slug }}">
+  <div class="product-name">{{ logo }}<h2 id="{{ slug }}">{{ name }} · {{ docs_tag }}</h2></div>
+  {{ start }}
+  {{ shortcuts }}
+  <ul class="link-list all-guides">{{ docs_link }}</ul>
+</section>

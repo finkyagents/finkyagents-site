@@ -31,7 +31,7 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `scripts/build_docs.py` | Renders one project's docs into a built site. A preview tool: the deploy does not use it. |
 | `scripts/check_docs.py` | Compares rendered docs with what the renderer writes on its own, and writes their content policy. The scripts that render docs and `check_site.py` call it. |
 | `scripts/stage_docs.py` | Renders the docs of each pinned project from its release's commit into `_staging/`, outside the site. |
-| `scripts/check_release.py` | Checks each docs pin, `docs_fallback` and guide that a page names against the project's release, signed out. CI runs it, and the deploy checks the guides. |
+| `scripts/check_release.py` | Checks each docs pin, `docs_fallback` and guide that a page or the docs index names against the project's release, signed out. CI runs it, and the deploy checks the guides. |
 | `scripts/track_releases.py` | Compares the projects with their public releases, and proposes a newer one in a pull request. See [Release updates](#release-updates). |
 | `scripts/promote_docs.py` | Puts the docs of the pinned projects into the built site once all of them are verified. CI and the deploy run it; with no pin it does nothing. |
 | `scripts/check_live.py` | Checks the deployed sitemap, its pages and share images, signed out. Run by hand after a deploy. |
@@ -83,7 +83,7 @@ stay with the reviewer. Without it, after a project publishes a release:
    `release_tag`, or at `docs_tag` while the project has a docs pin. If the pin stays at an earlier release,
    a guide outside `docs/` must be in that release too. Add the guides that are new in it, take out those
    that are gone, and keep the titles the files have there. A guide that is only on the default branch waits
-   for its release.
+   for its release. `docs_start` and `docs_shortcuts` name entries of this list by their paths, so change them with it.
 6. Read the project's page against the release: its requirements, steps, limits and quoted names, and its
    pictures in `src/assets/img/<slug>/` against the release's `docs/images/`. A picture drawn for the page,
    such as FinkyDeck's task page, is drawn again where the release has changed what it shows.
@@ -219,7 +219,7 @@ writes the pages again once it has put the verified docs in, so a link is there 
 | Place | No project has a docs pin | At least one has |
 |---|---|---|
 | "Docs" in the header and footer | `#`, a placeholder | `/docs/` |
-| `/docs/` | Not built: the site's not-found page answers | Lists each project with a pin, and its `docs_tag` |
+| `/docs/` | Not built: the site's not-found page answers | Lists each project with a pin at its `docs_tag`, and each with only a `docs_fallback` at its `release_tag` |
 | `/llms.txt` | Guides at `release_tag` on GitHub | Names `/docs/` too |
 | `/sitemap.xml` | No docs | The docs pages, unless they ask not to be indexed |
 
@@ -236,6 +236,12 @@ the page or the heading, or made that page from another file. `check_release.py`
 `release_tag` lacks, so a link to GitHub opens it too. It reads the headings of a file as GitHub renders it. The
 deploy asks the same with `--guides`, which leaves the pins and fallbacks out. In `/llms.txt`, a guide leads to a hosted page only if the pinned docs made that page
 from the guide's own file.
+
+`/docs/` shows for each project its release, the guide of `docs_start` as a button, those of `docs_shortcuts` and, under a
+line, the link to all of its guides. Both keys are optional and take their titles from `guides`. These links follow the
+release shown beside them, not the project's page: with a pin, a guide under `docs/` opens its hosted page and any other file
+opens on GitHub at `docs_tag`; without one, all open on GitHub at `release_tag`. A guide or heading that the hosted docs lack is
+left out. `check_release.py`, also with `--guides`, refuses one that would open on GitHub and is not in that release.
 
 The rest follows each project's own pin. With one, the docs link of its page leads to `/docs/<slug>/`, and
 its guides in `/llms.txt` and `/docs/<slug>/llms.txt` lead there too, and both list every other page of its
@@ -270,16 +276,16 @@ deployed `/llms.txt` still links the guides at `docs_tag`. Otherwise, in one pul
    then has no docs link. When you set `release_tag`, follow the steps in
    [Moving a project to a new release](#moving-a-project-to-a-new-release), which bring the guide links in
    line with that release and check them.
-   The deploy also refuses a guide that the project's page names and no release holds. With the repository gone,
-   take those links out of the page.
+   The deploy also refuses a guide that the project's page or the docs index names and no release holds. With the
+   repository gone, take those links out of the page, and `docs_start` and `docs_shortcuts` out of the project.
 3. Merge. The site is deployed again without that project's docs, and its links are the ones it has
    [without a pin](#where-the-docs-links-lead).
 
 To take back a docs version that was a mistake, revert the pull request that pinned it. The deploy then
 builds the docs of the release before it, which must still be there.
 
-Without a pin, a project can stop a deploy only with a guide that its page names and `release_tag` does not
-hold, or that GitHub does not answer for. The deploy asks nothing about its `docs_fallback`. CI does,
+Without a pin, a project can stop a deploy only with a guide that its page names, or `docs_start` or `docs_shortcuts` of a
+project with a `docs_fallback`, and that `release_tag` does not hold or GitHub does not answer for. The deploy asks nothing about its `docs_fallback`. CI does,
 so an address that stops answering fails the next pull request until the key is corrected or removed.
 
 ## Checks
