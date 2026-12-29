@@ -161,6 +161,8 @@ class DocsThemeTest(unittest.TestCase):
             self.assertLess(header.index('class="finky-top"'), header.index('data-md-component="top"'))
         self.assertRegex(self.media(NARROW), r"\.md-main > \.md-top \{\s*display: none;")
         self.assertRegex(self.media("print, (min-width: 60em)"), r"\.finky-top > \.md-top[^{}]*\{\s*display: none;")
+        # Without scripts it would only be an unseen stop for the Tab key in that row.
+        self.assertRegex((CSS / "docs.css").read_text(encoding="utf-8"), r"\.no-js \.finky-top > \.md-top \{\s*display: none;")
 
     def test_focus_in_the_header_row_leaves_the_page_where_it_is(self) -> None:
         # The room kept for the row must not apply to what is in it, or the browser scrolls to the top.
