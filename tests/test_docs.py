@@ -327,14 +327,35 @@ class DocsThemeTest(unittest.TestCase):
         self.assertIn("var(--foreground)", rule[0][1])
         self.assertIn("background-image:", rule[0][1])
 
+    def test_guides_load_the_site_s_colours_after_the_renderer_s_styles(self) -> None:
+        for base in self.sites:
+            for name in (*PAGES, TASK):
+                sheets = re.findall(r'<link rel="stylesheet" href="([^"]+)">', self.page(base, name))
+                self.assertEqual(sheets[-3:], [f"{base}assets/css/{sheet}.css" for sheet in ("tokens", "docs", "menu")], name)
+                self.assertTrue(sheets[:-3], "the renderer's own styles come first")
+
     def test_the_captions_of_the_search_box_can_be_read_in_both_themes(self) -> None:
-        # The box draws them at 0.54 of its text colour, whose channels the stylesheet gives it.
         styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
         squared = " ".join(f"calc({channel} * {channel} / 255)" for channel in "rgb")
         self.assertIn(f"--color-foreground: from var(--foreground) {squared};", styles)
-        for text, card in zip(themes("--foreground", tokens), themes("--card", tokens), strict=True):
-            mixed = [decoded(0.54 * encoded(over) ** 2 + 0.46 * encoded(under)) for over, under in zip(text, card, strict=True)]
-            self.assertGreaterEqual(contrast(mixed, card), 4.5)
+        bundle = next((self.sites["/"] / "docs" / "finkydeck" / "assets" / "javascripts").glob("bundle.*.js")).read_text(encoding="utf-8")
+        # The box is a shadow tree on a plain element of the body, and lets the page show through its panel.
+        self.assertIn('=document.createElement("div");document.body.appendChild(', bundle)
+        self.assertIn('.attachShadow({mode:"open"})', bundle)
+        self.assertIn("background-color:rgba(var(--color-background)/var(--alpha-light))", bundle)
+        # Over a picture no colour of the captions would do, so while the box has the focus its element
+        # puts the page's own colour over everything behind it.
+        rule = re.findall(r"\nbody > div:focus \{([^{}]*)\}", styles)
+        self.assertEqual(len(rule), 1)
+        for declaration in ("width: 100%;", "background: var(--background);"):
+            self.assertIn(declaration, rule[0])
+        opacity, faint = (float(re.findall(rf"--alpha-{name}:(\.\d+);", bundle)[0]) for name in ("light", "lighter"))
+        for theme, (text, card, page, muted) in enumerate(zip(*(themes(f"--{n}", tokens) for n in ("foreground", "card", "background", "muted")), strict=True)):
+            panel = [decoded(opacity * encoded(c) + (1 - opacity) * encoded(p)) for c, p in zip(card, page, strict=True)]
+            # The faintest captions lie on the panel; a result's path, at 0.55, also on the muted colour.
+            for strength, back in ((faint, panel), (0.55, panel), (0.55, muted)):
+                mixed = [decoded(strength * encoded(over) ** 2 + (1 - strength) * encoded(below)) for over, below in zip(text, back, strict=True)]
+                self.assertGreaterEqual(contrast(mixed, back), 4.5, f"theme {theme} at {strength}")
 
     def test_a_page_may_load_from_its_own_host_only(self) -> None:
         self.assertIn('src="https://example.com/remote.png"', self.page("/", TASK))
