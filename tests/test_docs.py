@@ -23,6 +23,7 @@ PROJECT = {"slug": "finkydeck", "name": "Sample & Co", "repository": "example/sa
 NESTED = "guide/settings/limits/index.html"
 PAGES = ("index.html", NESTED, "404.html")
 TASK = "guide/first-task/index.html"
+NARROW = "screen and (max-width: 59.984375em)"
 
 
 def luminance(lightness: float, chroma: float, hue: float) -> float:
@@ -127,21 +128,53 @@ class DocsThemeTest(unittest.TestCase):
         for name in ("index.html", "404.html"):
             self.assertNotIn("finky-sections", self.page("/", name))
 
-    def test_the_site_s_links_are_in_the_page_once_and_open_without_the_theme_s_scripts(self) -> None:
+    def test_the_site_s_links_are_inline_where_there_is_room_and_in_a_popover_on_a_phone(self) -> None:
         for base in self.sites:
             for name in PAGES:
                 page = self.page(base, name)
                 button = re.findall(r'<button type="button" class="finky-open" popovertarget="([^"]+)">(.*?)</button>', page, re.DOTALL)
                 self.assertEqual(len(button), 1)
                 self.assertRegex(button[0][1], r'<img [^>]*alt="FinkyAgents"[^>]*>\s*v9\.8\.7')
-                links = re.findall(rf'<div class="finky-links" id="{button[0][0]}" popover>(.*?)</div>', page, re.DOTALL)
-                self.assertEqual(len(links), 1)
+                inline = re.findall(r'<div class="finky-links finky-inline">(.*?)</div>', page, re.DOTALL)
+                popover = re.findall(rf'<div class="finky-links" id="{button[0][0]}" popover>(.*?)</div>', page, re.DOTALL)
+                self.assertEqual((len(inline), len(popover)), (1, 1))
                 for address in (f'href="{base}"', f'href="{base}#projects"', f'href="{base}#finkydeck"', "tree/v9.8.7"):
-                    self.assertEqual((page.count(address), links[0].count(address)), (1, 1), address)
+                    counts = (page.count(address), inline[0].count(address), popover[0].count(address))
+                    self.assertEqual(counts, (2, 1, 1), address)
+
+    def media(self, query: str) -> str:
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        return styles.split(f"@media {query} {{")[1].split("\n}\n")[0]
+
+    def test_each_width_shows_one_set_of_the_site_s_links(self) -> None:
+        # A popover that is open when the screen widens stays over the page unless it is not shown at all.
+        wide = self.media("print, (min-width: 60em)")
+        self.assertRegex(wide, r"\.finky-bar \.finky-open,\s*\.finky-bar \.finky-links\[popover\],[^{}]*\{\s*display: none;")
+        self.assertRegex(wide, r"\.finky-bar \.finky-links \{\s*display: flex;")
+        self.assertRegex(self.media(NARROW), r"\.finky-bar \.finky-inline \{\s*display: none;")
+
+    def test_back_to_top_is_reached_from_the_row_at_the_top_of_a_phone(self) -> None:
+        for name in (NESTED, TASK):
+            page = self.page("/", name)
+            header, rest = page.split('<div class="md-container"')
+            self.assertEqual((header.count('data-md-component="top"'), rest.count('data-md-component="top"')), (1, 1))
+            self.assertLess(header.index('class="finky-top"'), header.index('data-md-component="top"'))
+        self.assertRegex(self.media(NARROW), r"\.md-main > \.md-top \{\s*display: none;")
+        self.assertRegex(self.media("print, (min-width: 60em)"), r"\.finky-top > \.md-top[^{}]*\{\s*display: none;")
+
+    def test_a_phone_has_one_header_row_that_stays_at_the_top(self) -> None:
+        narrow = self.media(NARROW)
+        row = re.findall(r"\n  \.finky-top \{([^{}]*)\}", narrow)
+        self.assertEqual(len(row), 1)
+        for declaration in ("position: sticky;", "top: 0;", "display: flex;"):
+            self.assertIn(declaration, row[0])
+        self.assertNotRegex(row[0], r"flex-(?:direction|wrap|flow)")
+        self.assertRegex(narrow, r"\.finky-top \.md-header \{\s*position: static;\s*flex: 1;\s*min-width: 0;")
+        self.assertRegex(narrow, r"\.finky-bar \{\s*order: 1;\s*align-self: center;\s*width: auto;")
 
     def test_no_control_floats_over_the_text_on_a_narrow_screen(self) -> None:
         styles = (CSS / "docs.css").read_text(encoding="utf-8")
-        narrow = styles.split("@media screen and (max-width: 59.984375em) {")[1].split("\n}\n")[0]
+        narrow = self.media(NARROW)
         self.assertRegex(narrow, r"\.md-sidebar--secondary \{\s*display: none;")
         # The way back to the top is in the row that stays at the top, beside the guide menu.
         self.assertRegex(narrow, r"\.md-top \{\s*top: [\d.]+rem !important;\s*bottom: auto;")
