@@ -146,7 +146,13 @@ class DocsThemeTest(unittest.TestCase):
 
     def media(self, query: str) -> str:
         styles = (CSS / "docs.css").read_text(encoding="utf-8")
-        return styles.split(f"@media {query} {{")[1].split("\n}\n")[0]
+        indent, body = re.findall(rf"^( *)@media {re.escape(query)} \{{(\n.*?)^\1\}}$", styles, re.MULTILINE | re.DOTALL)[0]
+        return body.replace("\n" + indent, "\n")
+
+    def supports(self, condition: str) -> str:
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        self.assertIn(f"\n@supports {condition} {{\n", styles)
+        return styles.split(f"\n@supports {condition} {{\n")[1].split("\n}\n")[0]
 
     def test_each_width_shows_one_set_of_the_site_s_links(self) -> None:
         # A popover that is open when the screen widens stays over the page unless it is not shown at all.
@@ -159,7 +165,29 @@ class DocsThemeTest(unittest.TestCase):
         # Zoom gives widths between whole pixels, so the two queries have to meet with nothing between.
         styles = (CSS / "docs.css").read_text(encoding="utf-8")
         queries = [query for query in re.findall(r"@media ([^{]+) \{", styles) if "em)" in query and "76." not in query]
-        self.assertEqual(queries, [WIDE, NARROW])
+        self.assertEqual((queries[0], set(queries)), (WIDE, {WIDE, NARROW}))
+
+    def test_a_phone_gets_the_popover_s_layout_only_where_there_are_popovers(self) -> None:
+        # A browser without them draws the popover as a plain box, and its button does nothing.
+        self.assertIn(f"@media {NARROW} {{", self.supports("selector(:popover-open)"))
+        fallback = self.supports("not selector(:popover-open)")
+        self.assertRegex(
+            fallback,
+            r"\.finky-bar \.finky-open,\s*\.finky-bar \.finky-links\[popover\],\s*\.finky-top > \.md-top \{\s*display: none;",
+        )
+        self.assertRegex(fallback, r"\.finky-bar \.finky-links \{\s*display: flex;\s*flex-wrap: wrap;")
+        # The section list is there, so the renderer's floating button for the same is not.
+        self.assertRegex(fallback, r"@media screen and \(width < 60em\) \{\s*\.md-sidebar--secondary \{\s*display: none;")
+
+    def test_the_popover_ends_inside_the_screen_and_scrolls(self) -> None:
+        # On a short or zoomed screen the last link would be below it, and the page does not move the box.
+        box = re.findall(r"\n  \.finky-links \{([^{}]*)\}", self.media(NARROW))
+        self.assertEqual(len(box), 1)
+        top = re.findall(r"inset: ([\d.]+)rem ", box[0])[0]
+        self.assertRegex(box[0], rf"max-height: calc\(100% - {top}rem - [\d.]+rem\);")
+        self.assertIn("overflow-y: auto;", box[0])
+        # The room that the header's row gives back would keep a link scrolled out of the box.
+        self.assertRegex(self.media(NARROW), r"\.finky-top \.finky-links a \{\s*scroll-margin-top: 0;")
 
     def test_the_popover_does_not_cover_what_the_keyboard_has_moved_to(self) -> None:
         # A popover stays open when the Tab key leaves it, over whatever is below the header. It cannot
