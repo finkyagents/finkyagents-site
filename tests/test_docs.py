@@ -310,8 +310,10 @@ class DocsThemeTest(unittest.TestCase):
         for base in self.sites:
             for name in (*PAGES, TASK):
                 page = self.page(base, name)
-                # The page is drawn in its theme before the stylesheets have arrived.
-                self.assertEqual(page.count('<meta name="color-scheme" content="light dark">'), 1)
+                # The page is drawn in its theme before the stylesheets have arrived, so before a script waits for one.
+                declaration = '<meta name="color-scheme" content="light dark">'
+                self.assertEqual(page.count(declaration), 1)
+                self.assertLess(page.index(declaration), page.index('<link rel="stylesheet"'), name)
                 self.assertNotRegex(page, r'data-md-color-scheme=|data-md-component="palette"', "no theme of the renderer's, and no switch")
 
     def test_each_theme_shows_its_own_logo(self) -> None:
@@ -482,13 +484,14 @@ class DocsBuildTest(unittest.TestCase):
         scripts.mkdir(parents=True)
         styles = "".join(old for old, _ in build_docs.SEARCH_STYLES)
         (scripts / "bundle.0.min.js").write_text(f"var style='{styles}';", encoding="utf-8")
-        # A guide may link a file of the same name on another host, or name it in its text.
+        # A guide may link a file of the same name on another host, name it in its text or show the tag in a comment.
         kept = (
             '<a href="https://example.com/assets/javascripts/bundle.0.min.js">theirs</a>'
             '<a href="//example.com/assets/javascripts/bundle.0.min.js">theirs</a>'
             '<script src="https://example.com/assets/javascripts/bundle.0.min.js"></script>'
             '<script src="//example.com/assets/javascripts/bundle.0.min.js"></script>'
             '<code>"assets/javascripts/bundle.0.min.js"</code>'
+            '<!-- <script src="assets/javascripts/bundle.0.min.js"></script> -->'
         )
         sources = ("assets/javascripts/", "../assets/javascripts/", "/docs/name/assets/javascripts/")
         tags = "".join(f'<script src="{source}bundle.0.min.js"></script>' for source in sources)
