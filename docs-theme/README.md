@@ -171,7 +171,8 @@ Then:
 - The panel of the search box is translucent, and no stylesheet of the site reaches inside the box.
   `build_docs.py` changes two of its styles in the renderer's script, for the pages and their trusted build alike:
   behind the open box lies the background colour, so the page does not show through, and the label of the tags
-  is not faded twice. A renderer that writes those styles otherwise is refused.
+  is not faded twice. The changed script is named after what it holds, so that a browser does not use an earlier
+  copy of it. A renderer that writes those styles otherwise is refused.
 - The search box and most tints need a browser that knows `light-dark()` and relative colours.
 - Pages are listed in the order of their file names.
 - Mermaid diagrams are off, because the renderer loads their script from another host. For the same

@@ -12,6 +12,7 @@ promote_docs.py publishes docs.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -125,7 +126,10 @@ def replace(source: Path, target: Path) -> Path:
 
 
 def mend_search(site: Path) -> None:
-    """Change the search box's styles in a rendered site. A renderer that writes them otherwise is refused."""
+    """Change the search box's styles in a rendered site. A renderer that writes them otherwise is refused.
+
+    The changed script is named after what it holds. Under its earlier name a browser could still have the
+    unchanged one, whose styles the pages' policy refuses."""
     bundles = list(site.glob("assets/javascripts/bundle.*.js"))
     for bundle in bundles:
         script = bundle.read_bytes()
@@ -133,9 +137,23 @@ def mend_search(site: Path) -> None:
             if script.count(old.encode()) != 1:
                 raise BuildError(f"{bundle.name}: the search box is not styled as expected, at {old}")
             script = script.replace(old.encode(), new.encode())
-        bundle.write_bytes(script)
+        renamed = bundle.with_name(f"bundle.{hashlib.sha256(script).hexdigest()[:8]}.min.js")
+        bundle.unlink()
+        renamed.write_bytes(script)
+        rename_script(site, bundle.name, renamed.name)
     if not bundles:
         raise BuildError("the renderer wrote no script for the search box")
+
+
+def rename_script(site: Path, old: str, new: str) -> None:
+    """Make the pages that load the script by its old name load it by the new one."""
+    reference = f'assets/javascripts/{old}"'.encode()
+    pages = [(path, path.read_bytes()) for path in site.rglob("*.html") if path.is_file()]
+    loading = [(path, page) for path, page in pages if reference in page]
+    if not loading:
+        raise BuildError(f"{old}: no page loads the script of the search box")
+    for path, page in loading:
+        path.write_bytes(page.replace(reference, f'assets/javascripts/{new}"'.encode()))
 
 
 def render(name: str, config: str, docs: Path, target: Path) -> Path:
