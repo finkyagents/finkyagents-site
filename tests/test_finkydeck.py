@@ -156,7 +156,6 @@ class FinkyDeckPageTest(unittest.TestCase):
         places = [queue.index(step) for step in steps]
         self.assertEqual(places, sorted(places))
 
-    @unittest.skip("the first stage does not warn of the worker yet")
     def test_the_first_stage_warns_of_the_worker_before_it_submits(self) -> None:
         # A submitted task may start the worker at once, above both of the other warnings.
         queue = text(self.stages()[0])
