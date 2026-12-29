@@ -167,8 +167,10 @@ Then:
   both show. Images are never recoloured.
 - The tints of admonitions are the renderer's own colours, not the site's. So are their icons, with a layer of
   the site's text colour over them.
-- The panel of the search box is translucent. While the box has the focus, the page behind it is covered with
-  the background colour, through the element the renderer appends to the body to hold it.
+- The panel of the search box is translucent. While the box has the focus, and only then, the page behind it is
+  covered with the background colour, through the element the renderer appends to the body to hold it. With the
+  focus in the browser's own controls the box stays open without the cover, and its faint captions over a picture
+  can fall below AA contrast. The stylesheet cannot tell that the box is open, and the docs add no script for it.
 - The search box and most tints need a browser that knows `light-dark()` and relative colours.
 - Pages are listed in the order of their file names.
 - Mermaid diagrams are off, because the renderer loads their script from another host. For the same
