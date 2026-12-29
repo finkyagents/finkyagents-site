@@ -112,7 +112,6 @@ class FinkyDeckPageTest(unittest.TestCase):
     def stages(self) -> list[ElementTree.Element]:
         return list(next(part for part in self.section("flow").iter("ol") if "flow" in classes(part)))
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_three_linked_stages_follow_the_opening(self) -> None:
         self.assertEqual(list(self.main)[1], self.section("flow"))
         self.assertEqual([[text(part) for part in stage.iter("h3")] for stage in self.stages()], [["Queue the task"], ["Read the change"], ["Your decision"]])
@@ -121,7 +120,6 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertIn("#inspect", links[1])
         self.assertTrue(links[2][-1].endswith("docs/first-task.md#what-each-button-does"))
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_each_stage_has_a_detail_of_the_task_in_the_opening(self) -> None:
         drawing = ElementTree.fromstring((self.out / "assets/img/finkydeck/task-page.svg").read_text(encoding="utf-8"))
         drawn = {text(part) for part in drawing.iter("{http://www.w3.org/2000/svg}text")}
@@ -131,7 +129,6 @@ class FinkyDeckPageTest(unittest.TestCase):
             self.assertLessEqual(set(details), drawn)
         self.assertIn("made-up data", text(self.stages()[0]))
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_the_stages_tell_optional_steps_and_separate_decisions_apart(self) -> None:
         _, change, decision = self.stages()
         self.assertIn("Linting, the tests and the review are optional", text(change))
@@ -140,14 +137,12 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertIn("with anything not committed in it", choices["Reject, keep branch"])
         self.assertIn("as a second decision", choices["Merge pull request"])
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_warnings_come_before_what_they_warn_of(self) -> None:
         page = text(self.main)
         for warning in ("Windows has no sandbox", "The worker runs as you", "it is not a sandbox", "Linux and WSL are not supported"):
             self.assertLess(page.index(warning), page.index("code --install-extension"), warning)
         self.assertLess(page.index("On Windows leave it empty"), page.index("Add to queue"))
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_the_first_task_leaves_the_exercise_to_the_released_guide(self) -> None:
         self.assertEqual(self.commands("first-task"), [], "the prompt is kept in one place, the guide")
         guide = f"{REPOSITORY}/blob/{self.project['release_tag']}/docs/first-task.md"
@@ -260,7 +255,6 @@ class FinkyDeckPageTest(unittest.TestCase):
             self.assertEqual([image.get("src") for image in part.iter("img")].count(picture), 1)
             self.assertEqual([link.get("href") for link in part.iter("a")].count(picture), 1)
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_the_headings_keep_their_anchors(self) -> None:
         anchors = [heading.get("id") for heading in self.main.iter("h2")]
         self.assertEqual(anchors, ["flow", "need", "limits", "install", "first-task", "inspect", "more"])

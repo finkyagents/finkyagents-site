@@ -361,35 +361,50 @@
     }
   }
 
-  /* The stages of a task in order: a row of boxes that wraps, or a column on a narrow screen. The
-     browser numbers them, so the order still reads where a row ends and the next one starts. */
+  /* The stages of a task in order: a row on a wide screen, however many there are, and a column on a
+     narrow one. The browser numbers them, so the order is read out too. */
   .flow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem 2rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
     padding: 0;
     overflow-wrap: anywhere;
 
-    li {
+    > li {
       position: relative;
       display: list-item;
       list-style-position: inside;
-      max-width: 18rem;
-      padding: 0.75rem 1rem;
+      padding: 1.25rem;
       border: 1px solid var(--input);
       border-radius: var(--radius-control);
       background: var(--card);
       color: var(--card-foreground);
+
+      > * + * {
+        margin-top: 0.75rem;
+      }
     }
 
-    li::marker {
+    > li::marker {
       color: var(--link);
+      font-size: 1.25rem;
       font-weight: 600;
     }
 
-    .text-caption {
-      display: block;
-      margin-top: 0.5rem;
+    /* On the line of the number: as a block it would start under it. */
+    h3 {
+      display: inline;
+      font-size: 1.25rem;
+    }
+
+    ul {
+      padding-left: 1.25rem;
+      list-style-position: outside;
+    }
+
+    .example-note {
+      font-size: 0.875rem;
+      line-height: 1.25rem;
     }
 
     /* A stage that waits for the reader. Its text says so too; the border alone would not be enough. */
@@ -398,27 +413,45 @@
       box-shadow: inset 0 0 0 1px var(--link);
     }
 
-    @media (width < 41rem) {
-      flex-direction: column;
-      gap: 1.75rem;
+    /* The arrow to the next stage, drawn from two borders so that it is not read out. */
+    > li:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      bottom: -1.125rem;
+      left: calc(50% - 0.25rem);
+      width: 0.5rem;
+      height: 0.5rem;
+      border: solid var(--muted-foreground);
+      border-width: 2px 2px 0 0;
+      rotate: 135deg;
+    }
 
-      li {
-        max-width: none;
-      }
+    @media (width >= 60rem) {
+      grid-template-columns: none;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
 
-      /* The arrow to the next stage, drawn from two borders so that it is not read out. */
-      li:not(:last-child)::after {
-        content: "";
-        position: absolute;
-        bottom: -1rem;
-        left: calc(50% - 0.25rem);
-        width: 0.5rem;
-        height: 0.5rem;
-        border: solid var(--muted-foreground);
-        border-width: 2px 2px 0 0;
-        rotate: 135deg;
+      > li:not(:last-child)::after {
+        bottom: 50%;
+        left: calc(100% + 0.625rem);
+        rotate: 45deg;
       }
     }
+  }
+
+  /* Parts that belong together: side by side on a wide screen, one after the other on a narrow one. */
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem 3.5rem;
+
+    @media (width >= 60rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .columns-all {
+    grid-column: 1 / -1;
   }
 
   .figure {
@@ -543,19 +576,28 @@
     border-left: 3px solid var(--input);
   }
 
-  /* A table wider than the screen scrolls in its own region, and the page does not. */
+  /* A table wider than its region, as with large text, scrolls there, and the page does not. A shadow
+     marks each edge that hides a part of it: a cover at each end of the table lies over the shadow
+     and moves with the table. */
   .table-scroll {
+    --shade: color-mix(in oklch, var(--foreground), transparent 60%);
+
     container-type: inline-size;
     overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
-    background: var(--card);
+    background:
+      linear-gradient(90deg, var(--card) 50%, transparent) left / 2rem 100% no-repeat local,
+      linear-gradient(270deg, var(--card) 50%, transparent) right / 2rem 100% no-repeat local,
+      linear-gradient(90deg, var(--shade), transparent) left / 0.75rem 100% no-repeat,
+      linear-gradient(270deg, var(--shade), transparent) right / 0.75rem 100% no-repeat,
+      var(--card);
     color: var(--card-foreground);
   }
 
   .table {
     width: 100%;
-    min-width: 40rem;
+    min-width: 16rem;
     border-collapse: collapse;
     font-size: 0.875rem;
     line-height: 1.5rem;
@@ -577,6 +619,7 @@
       border-top: 1px solid var(--border);
       text-align: left;
       vertical-align: top;
+      overflow-wrap: anywhere;
     }
 
     th {
@@ -586,6 +629,18 @@
     thead th {
       background: var(--muted);
       color: var(--muted-foreground);
+    }
+
+    /* On a phone the columns share the width, so that a row is read without scrolling. */
+    @container (width < 40rem) {
+      table-layout: fixed;
+      font-size: 0.8125rem;
+      line-height: 1.25rem;
+
+      th,
+      td {
+        padding: 0.625rem 0.5rem;
+      }
     }
   }
 

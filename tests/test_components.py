@@ -94,7 +94,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
         self.assertTrue(found, f"the style guide shows no {name}")
         return found
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_each_component_is_styled(self) -> None:
         for name in (*COMPONENTS, "flow-you", "table"):
             with self.subTest(name):
@@ -108,7 +107,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
                     self.assertEqual({child.tag for child in element}, {"li"})
                     self.assertTrue(all(text(item) for item in element))
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_flow_is_numbered_in_a_row_that_never_wraps_or_in_a_column(self) -> None:
         # In a row that wraps, the arrow of a row's last box would point at nothing.
         flow = rule(self.styles, ".flow")
@@ -120,7 +118,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
         self.assertNotIn("grid-auto-flow", flow.replace(row, ""))
         self.assertNotIn("wrap: wrap", flow)
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_columns_are_in_reading_order_until_the_screen_is_wide(self) -> None:
         columns = rule(self.styles, ".columns")
         wide = rule(columns, "@media (width >= 60rem)")
@@ -187,7 +184,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
         # "Name" stands for a product's name, as on the other blue field.
         self.assertEqual(unmarked_text(field), ["Name"])
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_table_fits_a_phone_and_hidden_columns_leave_a_shadow_at_the_edge(self) -> None:
         # 16rem is the room on a screen 320 pixels wide. Only larger text makes the table scroll there.
         table = rule(self.styles, ".table")
@@ -219,7 +215,6 @@ class StyleGuideComponentsTest(unittest.TestCase):
             for row in rows:
                 self.assertEqual([cell.get("scope") for cell in row.findall("th")], ["row"])
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_wording_is_approved_or_marked_as_a_placeholder(self) -> None:
         for name in COMPONENTS:
             for element in self.shown(name):

@@ -259,7 +259,6 @@ class RoutesTest(test_release.ReleaseTest):
         self.publish(tag)
         return {key: self.fallback(tag)[key] for key in ("release_tag", "docs_fallback")}
 
-    @unittest.skip("needs the page to open with its three stages")
     def test_the_finkydeck_page_opens_each_guide_where_its_release_is(self) -> None:
         pinned = self.listed()
         pinned |= self.at(pinned["docs_tag"])
