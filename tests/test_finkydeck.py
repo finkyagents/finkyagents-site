@@ -141,7 +141,29 @@ class FinkyDeckPageTest(unittest.TestCase):
         page = text(self.main)
         for warning in ("Windows has no sandbox", "The worker runs as you", "it is not a sandbox", "Linux and WSL are not supported"):
             self.assertLess(page.index(warning), page.index("code --install-extension"), warning)
-        self.assertLess(page.index("On Windows leave it empty"), page.index("Add to queue"))
+        first = text(self.section("first-task"))
+        self.assertLess(first.index("On Windows leave it empty"), first.index("Add to queue"))
+
+    @unittest.skip("the page does not have this yet")
+    def test_the_first_stage_enters_the_example_and_submits_it(self) -> None:
+        queue = text(self.stages()[0])
+        steps = (
+            "Add rate limiting to the public API",
+            "Enter that as Title.",
+            "Under What should the agent do?, write what you want",
+            "“Limit how often one client may call the public API. Answer 429 with Retry-After.”",
+            "Then press Add to queue.",
+        )
+        places = [queue.index(step) for step in steps]
+        self.assertEqual(places, sorted(places))
+
+    @unittest.skip("the page does not have this yet")
+    def test_the_first_task_warns_of_the_worker_before_its_steps(self) -> None:
+        # The opening links here, past the limits.
+        section = text(self.section("first-task"))
+        for warning in ("The worker runs as you", "it is not a sandbox", "Run only issues you have read"):
+            self.assertIn(warning, section)
+            self.assertLess(section.index(warning), section.index("Start the deck"), warning)
 
     def test_the_first_task_leaves_the_exercise_to_the_released_guide(self) -> None:
         self.assertEqual(self.commands("first-task"), [], "the prompt is kept in one place, the guide")
