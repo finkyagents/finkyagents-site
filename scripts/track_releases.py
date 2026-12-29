@@ -21,11 +21,12 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from collections import Counter
 from functools import partial
 from pathlib import Path
 
 from build import RELEASE_TAG, ROOT, BuildError, fill, load_projects
-from check_release import GITHUB, Source, check, read, released_commit, sections, tag_commit
+from check_release import GITHUB, Source, check, read, released_commit, tag_commit
 from stage_docs import git
 
 MARKETPLACE_LINK = re.compile(r"marketplace\.visualstudio\.com/items\?itemName=([\w-]+)\.([\w-]+)")
@@ -73,6 +74,23 @@ def shown_docs(project: dict, folder: Path, source: Source) -> tuple[str, str]:
     git(folder, "init", "--quiet", "--bare")
     git(folder, "fetch", "--quiet", "--no-tags", "--depth", "1", f"{source.git}{project['repository']}.git", commit)
     return tag, commit
+
+
+def sections(text: str) -> dict[str, str]:
+    """A Markdown file's headings in their order, each under the fragment that GitHub gives it."""
+    found, seen = {}, Counter()
+    # A line in a code block is no heading. The block ends at a fence of its own character and at least its
+    # length, or with the file.
+    fenced = r"(?ms)^ {0,3}(?=(?:```+[^`\n]*$|~~~))((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\Z)"
+    for title in re.findall(r"(?m)^#+ +(.+?)\s*$", re.sub(fenced, "", text)):
+        title = title.replace("`", "")
+        fragment = numbered = re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+        # A fragment belongs to one heading, also when it reads like another heading's numbered one.
+        while numbered in found:
+            seen[fragment] += 1
+            numbered = f"{fragment}-{seen[fragment]}"
+        found[numbered] = title
+    return found
 
 
 def stale_guides(project: dict, tag: str, commit: str, folder: Path) -> list[str]:

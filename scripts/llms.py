@@ -131,13 +131,7 @@ def join(*blocks: str) -> str:
     return "\n\n".join(block for block in blocks if block) + "\n"
 
 
-def write(
-    site: Path,
-    projects: list[dict],
-    base: str,
-    pins: Mapping[str, str] | None = None,
-    sources: Mapping[str, Collection[str]] | None = None,
-) -> None:
+def write(site: Path, projects: list[dict], base: str, pins: Mapping[str, str] | None = None, sources: Mapping[str, Collection[str]] | None = None) -> None:
     """Write llms.txt at the root of a built site and in the docs of each pinned project. `pins` maps a
     project's slug to the release its docs were built from; it has no effect until they are built. `sources` maps
     it to the Markdown files the built pages were made from."""

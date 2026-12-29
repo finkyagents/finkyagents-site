@@ -202,27 +202,27 @@ def page_values(project: dict, partials: dict[str, str], pin: str | None) -> dic
     return values
 
 
-def guide_address(project: dict, path: str, tag: str, pin: str | None, site: Path) -> str:
-    """Where to read a guide of the project as of the release `tag`: its page in the hosted docs if those are of
-    the same release, `pin`, and the file on GitHub otherwise. A guide or #heading that is not there is refused."""
+def guide_address(project: dict, path: str, tag: str, pin: str | None, site: Path, sources: Collection[str] | None = None) -> str:
+    """Where to read a guide of the project as of the release `tag`: its page in the hosted docs if those are of the same release, `pin`,
+    and the file on GitHub otherwise. Refused: a guide or #heading that is not there, and a hosted page not made from the guide, of `sources`."""
     file, _, anchor = path.partition("#")
     listed = {guide["path"].partition("#")[0] for guide in project.get("guides", [])}
     if not GUIDE_PATH.fullmatch(path) or file not in listed:
         raise BuildError(f"{path} is not in a file that the guides of {project['name']} in projects.toml name")
     if pin != tag or not file.startswith("docs/"):
         return f"https://github.com/{project['repository']}/blob/{tag}/{path}"
-    if route := llms.hosted_address(project["slug"], file, anchor, site):
+    made = sources is None or file in sources
+    if made and (route := llms.hosted_address(project["slug"], file, anchor, site)):
         return f"/{route}"
     raise BuildError(f"the hosted docs of {tag} have no {path}")
 
 
-def guide_values(page: str, project: dict, pin: str | None, site: Path) -> dict[str, str]:
-    """The address of each guide that the project's page names. The page describes release_tag, so without one it
-    has none, and hosted docs of another release do not stand in for its guides."""
+def guide_values(page: str, project: dict, pin: str | None, site: Path, sources: Collection[str] | None) -> dict[str, str]:
+    """The address of each guide that the project's page names. The page describes release_tag, so without one it has none."""
     if not (tag := project.get("release_tag")):
         return {}
     named = [field for field in FIELD.findall(page) if field.startswith("guide ")]
-    return {field: guide_address(project, field.removeprefix("guide "), tag, pin, site) for field in named}
+    return {field: guide_address(project, field.removeprefix("guide "), tag, pin, site, sources) for field in named}
 
 
 def docs_list(projects: list[dict], partials: dict[str, str], pins: Mapping[str, str]) -> str:
@@ -407,14 +407,7 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
 
 
 def write_pages(
-    src: Path,
-    projects: list[dict],
-    out: Path,
-    base: str,
-    site_url: str,
-    noindex: bool,
-    pins: Mapping[str, str],
-    sources: Mapping[str, Collection[str]] | None = None,
+    src: Path, projects: list[dict], out: Path, base: str, site_url: str, noindex: bool, pins: Mapping[str, str], sources: Mapping[str, Collection[str]] | None = None
 ) -> list[str]:
     """Write the site's own pages and the files that list its pages, and return the addresses in the sitemap.
     `pins` maps a project's slug to the release of its docs, which must be in `out` already: every link to
@@ -441,7 +434,8 @@ def write_pages(
             shared = {**addresses, "docs_index": DOCS_INDEX if pins else "#"}
             text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), **shared}
             if project := owners.get(path):
-                filled |= guide_values(text, project, pins.get(project["slug"]), out)
+                slug = project["slug"]
+                filled |= guide_values(text, project, pins.get(slug), out, (sources or {}).get(slug))
             page = render_page(text, path, partials, cards, filled, base, noindex)
         except BuildError as error:
             raise BuildError(f"{relative}: {error}") from error

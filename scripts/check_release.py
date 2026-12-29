@@ -1,6 +1,8 @@
 """Check that the releases projects.toml names are what they were when the entry was written.
 
-    python scripts/check_release.py
+    python scripts/check_release.py [--guides]
+
+--guides asks only about the guides that the pages name; the deploy does, as promote_docs.py checks each pin.
 
 For a docs pin and for a docs_fallback alike: the release is published, immutable and not a pre-release,
 its tag exists, and no branch has a name that the address of the docs folder could mean instead. Then
@@ -22,8 +24,6 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
-from collections import Counter
-from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,19 +32,6 @@ from stage_docs import git
 
 # What GitHub's API says of a release whose tag and files can no longer change.
 STATE = {"draft": False, "prerelease": False, "immutable": True}
-# What holds no heading, whichever starts first. A code block ends at a fence of its own character and at least
-# its length, or with the file. A comment that opens a line ends at "-->" or with the file; one inside a line ends
-# in its own paragraph, or is text. A code span is matched only so that a "<!--" in it opens nothing.
-HIDDEN = re.compile(
-    r"\A---[ \t]*\n.*?^---[ \t]*$"
-    r"|^ {0,3}(?=(?:```+[^`\n]*$|~~~))(?P<fence>(?P<mark>`|~)(?P=mark){2,}).*?(?:^ {0,3}(?P=fence)(?P=mark)*[ \t]*$|\Z)"
-    r"|(?P<code>(?<!`)(?P<ticks>`+)(?!`)[^\n]+?(?<!`)(?P=ticks)(?!`))"
-    r"|^ {0,3}<!--.*?(?:-->|\Z)"
-    r"|<!--(?:(?!\n[ \t]*\n|\n {0,3}#).)*?-->",
-    re.MULTILINE | re.DOTALL,
-)
-BREAK = re.compile(r" {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*")
-BLOCK = re.compile(r" {0,3}(?:[>|<]|(?:[-*+]|\d+[.)])(?:[ \t]|$))")
 
 
 @dataclass(frozen=True)
@@ -71,9 +58,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(NoRedirect)
 
 
-def read(url: str) -> bytes:
+def read(url: str, accept: str = "*/*") -> bytes:
     """What the address answers with 200, asked without credentials."""
-    request = urllib.request.Request(url, headers={"User-Agent": "release-check"})  # noqa: S310  the addresses of a Source
+    request = urllib.request.Request(url, headers={"User-Agent": "release-check", "Accept": accept})  # noqa: S310  the addresses of a Source
     try:
         with OPENER.open(request, timeout=30) as response:
             # Another 2xx answer, such as 204, gives a visitor no page.
@@ -122,14 +109,10 @@ def released_commit(repository: str, tag: str, folder: Path, source: Source) -> 
     return tag_commit(repository, tag, folder, source)
 
 
-def fetch(repository: str, commit: str, folder: Path, source: Source) -> None:
-    git(folder, "init", "--quiet", "--bare")
-    git(folder, "fetch", "--quiet", "--no-tags", "--depth", "1", f"{source.git}{repository}.git", commit)
-
-
 def mode(repository: str, commit: str, path: str, folder: Path, source: Source) -> str:
     """The mode Git keeps for the path in that commit, or nothing when the commit has no such path."""
-    fetch(repository, commit, folder, source)
+    git(folder, "init", "--quiet", "--bare")
+    git(folder, "fetch", "--quiet", "--no-tags", "--depth", "1", f"{source.git}{repository}.git", commit)
     return git(folder, "ls-tree", commit, "--", path).decode("utf-8", "replace").partition(" ")[0]
 
 
@@ -156,52 +139,15 @@ def check_fallback(project: dict, source: Source = GITHUB) -> None:
     read(f"{source.web}{repository}/tree/{tag}/docs")
 
 
-def visible(text: str) -> str:
-    """A Markdown file without what GitHub shows no heading of: front matter, code blocks and comments."""
-
-    def kept(match: re.Match[str]) -> str:
-        return match["code"] or ""
-
-    return HIDDEN.sub(kept, text)
-
-
-def headings(text: str) -> Iterator[str]:
-    """The titles of a Markdown file's headings, written with "#" or underlined, in their order."""
-    paragraph: list[str] = []
-    # Lines of a list, a quote, a table or HTML, up to a blank line: an underline there makes no heading.
-    block = False
-    for line in visible(text).splitlines():
-        if atx := re.match(r"#+ +(.+?)\s*$", line):
-            yield atx[1]
-            paragraph, block = [], False
-        elif paragraph and re.fullmatch(r" {0,3}(=+|-+)[ \t]*", line):
-            yield " ".join(paragraph)
-            paragraph = []
-        elif not line.strip() or BREAK.fullmatch(line):
-            paragraph, block = [], False
-        elif block or BLOCK.match(line) or (not paragraph and line.startswith(("    ", "\t"))):
-            paragraph, block = [], True
-        else:
-            paragraph.append(line.strip())
-
-
-def sections(text: str) -> dict[str, str]:
-    """A Markdown file's headings in their order, each under the fragment that GitHub gives it."""
-    found, seen = {}, Counter()
-    for title in headings(text):
-        title = title.replace("`", "")
-        fragment = numbered = re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
-        # A fragment belongs to one heading, also when it reads like another heading's numbered one.
-        while numbered in found:
-            seen[fragment] += 1
-            numbered = f"{fragment}-{seen[fragment]}"
-        found[numbered] = title
-    return found
+def anchors(repository: str, commit: str, path: str, source: Source) -> list[str]:
+    """The fragments that lead somewhere in a Markdown file, as GitHub renders it for its readers."""
+    url = f"{source.api}repos/{repository}/contents/{path}?ref={commit}"
+    page = read(url, "application/vnd.github.html+json").decode("utf-8", "replace")
+    return re.findall(r'<a [^<>]*\b(?:id|name)="user-content-([^"]*)"', page)
 
 
 def missing_guides(project: dict, page: str, source: Source) -> list[str]:
-    """The guides the page names that release_tag lacks. A build links them on GitHub there when the hosted docs
-    are of another release, or none."""
+    """The guides the page names that release_tag lacks. A build may link them on GitHub there."""
     named = [field.removeprefix("guide ") for field in FIELD.findall(page) if field.startswith("guide ")]
     if not (named and "release_tag" in project):
         return []
@@ -209,20 +155,12 @@ def missing_guides(project: dict, page: str, source: Source) -> list[str]:
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         commit = released_commit(repository, tag, folder, source)
-        fetch(repository, commit, folder, source)
-        files = git(folder, "ls-tree", "-r", "--name-only", "-z", commit).decode("utf-8", "replace").split("\0")
         for path in named:
             file, _, anchor = path.partition("#")
-            if file not in files:
+            if not mode(repository, commit, file, folder, source):
                 found.append(f"{tag} has no {file}")
-                continue
-            if anchor and anchor not in sections(git(folder, "show", f"{commit}:{file}").decode("utf-8", "replace")):
+            elif anchor and anchor not in anchors(repository, commit, file, source):
                 found.append(f"{tag} has no {path}")
-            index = file.removesuffix("README.md") + "index.md"
-            # Hosted docs of this release show index.md as the folder's page, so a link to the README would open the other file.
-            hosted = project.get("docs_tag") == tag and file.startswith("docs/")
-            if hosted and file.endswith("/README.md") and index in files:
-                found.append(f"{file} is not rendered beside index.md in {tag}")
     return found
 
 
@@ -253,19 +191,19 @@ def check(projects: list[dict], source: Source = GITHUB) -> list[str]:
     return problems
 
 
-def main(source: Source = GITHUB) -> int:
+def main(source: Source = GITHUB, guides_only: bool = False) -> int:
     try:
         projects = load_projects(ROOT / "projects.toml")
     except BuildError as error:
         print(f"check_release: {error}", file=sys.stderr)
         return 1
-    problems = check(projects, source) + check_pages(projects, ROOT / "src", source)
+    problems = ([] if guides_only else check(projects, source)) + check_pages(projects, ROOT / "src", source)
     for problem in problems:
         print(f"check_release: {problem}", file=sys.stderr)
     if not problems:
-        print("check_release: every docs pin, docs_fallback and guide of a page leads to its release")
+        print("check_release: everything asked about leads to its release")
     return 1 if problems else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(guides_only=sys.argv[1:] == ["--guides"]))

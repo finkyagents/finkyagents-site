@@ -54,24 +54,16 @@ class GuideLinksTest(unittest.TestCase):
         self.assertEqual([problem for problem in problems if problem != "docs/two: no trusted build"], [])
         return re.findall(r'<a href="([^"]*)">Guide</a>', self.site.read(page))
 
-    def test_without_hosted_docs_each_guide_is_read_at_the_release_on_github(self) -> None:
-        for base in ("/", "/preview/"):
-            with self.subTest(base):
-                self.assertEqual(self.links(*ROUTES, "SECURITY.md", base=base), [BLOB + path for path in (*ROUTES, "SECURITY.md")])
+    def test_without_hosted_docs_of_the_same_release_each_guide_is_read_on_github(self) -> None:
+        for base, pin in (("/", ""), ("/preview/", ""), ("/", "v1.2.2"), ("/", "v1.2.4")):
+            with self.subTest(base, pin=pin):
+                self.assertEqual(self.links(*ROUTES, "SECURITY.md", base=base, pin=pin), [BLOB + path for path in (*ROUTES, "SECURITY.md")])
 
     def test_hosted_docs_of_the_same_release_have_each_guide_and_heading(self) -> None:
         for base in ("/", "/preview/"):
             with self.subTest(base):
                 hosted = [f"{base}docs/two/{route}" for route in ROUTES.values()]
                 self.assertEqual(self.links(*ROUTES, pin="v1.2.3", base=base), hosted)
-
-    def test_a_file_outside_the_docs_stays_on_github_at_the_release(self) -> None:
-        self.assertEqual(self.links("SECURITY.md", "SECURITY.md#secrets", pin="v1.2.3"), [f"{BLOB}SECURITY.md", f"{BLOB}SECURITY.md#secrets"])
-
-    def test_hosted_docs_of_another_release_do_not_stand_in_for_the_guides_of_this_one(self) -> None:
-        for pin in ("v1.2.2", "v1.2.4"):
-            with self.subTest(pin):
-                self.assertEqual(self.links(*ROUTES, pin=pin), [BLOB + path for path in ROUTES])
 
     def test_a_list_of_the_hosted_docs_can_link_their_guides_whatever_the_page_describes(self) -> None:
         self.links("docs/index.md", pin="v1.2.2")

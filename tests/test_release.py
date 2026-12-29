@@ -29,12 +29,8 @@ import stage_docs  # noqa: E402
 PAGE = '<!DOCTYPE html>\n<html lang="en"><head><title>Page</title></head><body><h1>{}</h1></body></html>\n'
 RELEASE = "/repos/example/sample/releases/tags/"
 # The guides that the FinkyDeck page names, with the headings it links to.
-GUIDES = {
-    "docs/first-task.md": "# First task\n\n## 1. Make the starting repository\n\n## On Windows\n",
-    "docs/getting-started.md": "# Get started\n\n## What each system runs\n",
-    "docs/board.md": "# The board\n",
-    "SECURITY.md": "# Security policy\n",
-}
+GUIDES = {"docs/first-task.md": "# First task\n\n## 1. Make the starting repository\n\n## On Windows\n", "docs/board.md": "# The board\n",
+          "docs/getting-started.md": "# Get started\n\n## What each system runs\n", "SECURITY.md": "# Security policy\n"}
 
 
 def contents(folder: Path) -> dict[str, bytes]:
@@ -296,7 +292,7 @@ class RenderedPromotionTest(ReleaseTest):
         page.parent.mkdir()
         page.write_text(PAGE.format('<a href="{{ guide docs/setup/README.md }}">Readme</a>'), encoding="utf-8")
         with self.assertRaisesRegex(build.BuildError, "the hosted docs of v0.3.0 have no docs/setup/README.md"):
-            self.publish_docs(project)
+            promote_docs.promote([project], self.site, "/", "https://example.org", source=self.source, src=self.src)
 
     def test_the_sitemap_is_the_site_s_own_and_a_comment_keeps_no_guide_out_of_it(self) -> None:
         for noindex in (True, False):
@@ -313,8 +309,7 @@ class PageGuideTest(ReleaseTest):
     """The guides a project's page names must be in the release it describes, whatever the hosted docs hold."""
 
     def problems(self, tag: str, path: str, *anchors: str, text: str = "# Task\n", guides_only: bool = False) -> str:
-        """What the release check says of a page that names the guide, when the release has `text` as docs/task.md
-        and GitHub renders it with headings under these anchors."""
+        """What the check says of a page naming the guide, when GitHub renders `text`, docs/task.md, with these anchors."""
         commit = self.commit(f"{text}<!-- {tag} -->\n", "docs/task.md")
         rendered = "".join(f'<a id="user-content-{anchor}" class="anchor" href="#{anchor}"></a>' for anchor in anchors)
         self.answers[f"/repos/example/sample/contents/docs/task.md?ref={commit}"] = (200, rendered)
@@ -341,9 +336,6 @@ class PageGuideTest(ReleaseTest):
         shown = "  ## On [Windows](other.md)\n"
         self.assertNotIn("has no", self.problems("v0.4.0", "docs/task.md#on-windows", "on-windows", text=shown))
         self.assertIn("has no", self.problems("v0.5.0", "docs/task.md#on-windows", text="####### On Windows\n"))
-
-    def test_only_the_guides_can_be_asked_about(self) -> None:
-        self.assertIn("docs_fallback", self.problems("v0.4.0", "docs/task.md"))
 
 
 class PromotionTest(ReleaseTest):

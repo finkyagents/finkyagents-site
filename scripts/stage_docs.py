@@ -34,7 +34,6 @@ KEPT = {".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"}
 NOT_DOCS = {"images/social-preview.png"}
 # Marks a staging folder: the next run may replace it.
 MARKER = ".staged-docs"
-# Names, beside a project's two folders, the files its pages were made from.
 SOURCES = "sources.txt"
 # A Git tree may hold any name, ".." too, so a name is checked before it becomes a path on this machine.
 NAME = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*", re.ASCII)
@@ -112,8 +111,7 @@ def without_notice(files: dict[str, bytes]) -> dict[str, bytes]:
 
 
 def page_sources(files: dict[str, bytes]) -> list[str]:
-    """The Markdown files that get a page of their own. A README.md beside an index.md gets none: the folder's
-    page is made of the index."""
+    """The Markdown files that get a page of their own; a README.md beside an index.md gets none."""
     pages = (name for name in files if name.endswith(".md"))
     shadowed = {name for name in files if PurePosixPath(name).name == "README.md" and name.removesuffix("README.md") + "index.md" in files}
     return sorted(f"docs/{name}" for name in pages if name not in shadowed)
