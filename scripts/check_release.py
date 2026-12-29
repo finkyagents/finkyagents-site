@@ -1,8 +1,9 @@
 """Check that the releases projects.toml names are what they were when the entry was written.
 
-    python scripts/check_release.py [--guides]
+    python scripts/check_release.py [--guides] [--unavailable FILE]
 
 --guides asks only about the guides that the pages and the docs index name; the deploy does, as promote_docs.py checks each pin.
+--unavailable writes the guides that only the docs index names and a release lacks, for build.py and promote_docs.py to leave out.
 
 For a docs pin and for a docs_fallback alike: the release is published, immutable and not a pre-release,
 its tag exists, and no branch has a name that the address of the docs folder could mean instead. Then
@@ -10,7 +11,8 @@ its tag exists, and no branch has a name that the address of the docs folder cou
     docs_tag, docs_commit   the tag leads to that commit, and the commit holds docs/index.md
     docs_fallback           the tag's commit holds a docs folder, and the address itself answers
     release_tag             its commit holds each file and heading that the project's page names with a guide
-    docs_start, docs_shortcuts  so does the commit of the docs that the docs index lists, for those it opens on GitHub
+    docs_start, docs_shortcuts  those the docs index opens on GitHub are looked for in the commit of the docs it lists;
+                            one that is not there is reported and left off the index, and fails nothing
 
 Everything is asked signed out, as a visitor would. A redirect is refused: it means that the repository
 was renamed or moved, and the entry no longer names it.
@@ -18,6 +20,7 @@ was renamed or moved, and the entry no longer names it.
 
 from __future__ import annotations
 
+import argparse
 import http.client
 import json
 import re
@@ -150,8 +153,7 @@ def anchors(repository: str, commit: str, path: str, source: Source) -> list[str
 def named_guides(project: dict, page: Path) -> dict[str, list[str]]:
     """The guides that the site may link on GitHub, by the key whose release must hold them: those the project's page names, and
     those the docs index offers. Hosted docs have the ones under docs/, and the build leaves out what they lack."""
-    fields = FIELD.findall(page.read_text(encoding="utf-8")) if page.is_file() else []
-    named = {"release_tag": [field.removeprefix("guide ") for field in fields if field.startswith("guide ")]}
+    named = {"release_tag": page_guides(page)}
     if "docs_tag" in project:
         named["docs_tag"] = [path for path in offered(project) if not path.startswith("docs/")]
     elif "docs_fallback" in project:
@@ -159,30 +161,47 @@ def named_guides(project: dict, page: Path) -> dict[str, list[str]]:
     return {key: list(dict.fromkeys(paths)) for key, paths in named.items() if paths and key in project}
 
 
-def missing_guides(project: dict, named: list[str], tag: str, source: Source) -> list[str]:
-    """The named guides that the release lacks."""
-    repository, found = project["repository"], []
+def missing_guides(project: dict, named: list[str], tag: str, source: Source) -> dict[str, str]:
+    """The named guides that the release lacks, each with what is wrong."""
+    repository, found = project["repository"], {}
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         commit = released_commit(repository, tag, folder, source)
         for path in named:
             file, _, anchor = path.partition("#")
             if mode(repository, commit, file, folder, source) not in ("100644", "100755"):
-                found.append(f"{tag} has no {file}")
+                found[path] = f"{tag} has no {file}"
             elif anchor and anchor not in anchors(repository, commit, file, source):
-                found.append(f"{tag} has no {path}")
+                found[path] = f"{tag} has no {path}"
     return found
 
 
-def check_pages(projects: list[dict], src: Path, source: Source = GITHUB) -> list[str]:
-    """What is wrong with the guides that the projects' pages and the docs index name, each with the project's slug and the key."""
-    problems = []
+def page_guides(page: Path) -> list[str]:
+    """The guides that a project's page names."""
+    fields = FIELD.findall(page.read_text(encoding="utf-8")) if page.is_file() else []
+    return [field.removeprefix("guide ") for field in fields if field.startswith("guide ")]
+
+
+def check_pages(projects: list[dict], src: Path, source: Source = GITHUB, unavailable: dict[str, list[str]] | None = None) -> list[str]:
+    """What is wrong with the guides that the projects' pages and the docs index name, each with the project's slug and the key.
+    A guide that only the docs index names is no problem when the release lacks it: the index can do without it.
+    It is printed, and added to `unavailable` under the project's slug."""
+    problems, unavailable = [], {} if unavailable is None else unavailable
     for project in projects:
-        for key, named in named_guides(project, src / "pages" / project["slug"] / "index.html").items():
+        slug = project["slug"]
+        page = src / "pages" / slug / "index.html"
+        for key, named in named_guides(project, page).items():
+            # The page describes release_tag, so only there does it need what it names.
+            needed = page_guides(page) if key == "release_tag" else []
             try:
-                problems += [f"{project['slug']}: {key}: {problem}" for problem in missing_guides(project, named, project[key], source)]
+                for path, problem in missing_guides(project, named, project[key], source).items():
+                    if path in needed:
+                        problems.append(f"{slug}: {key}: {problem}")
+                    else:
+                        print(f"check_release: left off the docs index: {slug}: {key}: {problem}")
+                        unavailable.setdefault(slug, []).append(path)
             except BuildError as error:
-                problems.append(f"{project['slug']}: {key}: {error}")
+                problems.append(f"{slug}: {key}: {error}")
     return problems
 
 
@@ -199,19 +218,30 @@ def check(projects: list[dict], source: Source = GITHUB) -> list[str]:
     return problems
 
 
-def main(source: Source = GITHUB, guides_only: bool = False) -> int:
+def main(source: Source = GITHUB, guides_only: bool = False, unavailable: Path | None = None) -> int:
     try:
         projects = load_projects(ROOT / "projects.toml")
     except BuildError as error:
         print(f"check_release: {error}", file=sys.stderr)
         return 1
-    problems = ([] if guides_only else check(projects, source)) + check_pages(projects, ROOT / "src", source)
+    lacking: dict[str, list[str]] = {}
+    problems = ([] if guides_only else check(projects, source)) + check_pages(projects, ROOT / "src", source, lacking)
+    if unavailable:
+        unavailable.write_text(json.dumps(lacking), encoding="utf-8")
     for problem in problems:
         print(f"check_release: {problem}", file=sys.stderr)
-    if not problems:
+    if not problems and not lacking:
         print("check_release: everything asked about leads to its release")
     return 1 if problems else 0
 
 
+def command_line(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check the releases that projects.toml names.")
+    parser.add_argument("--guides", action="store_true", help="ask only about the guides that the site names")
+    parser.add_argument("--unavailable", type=Path, help="write the guides to leave off the docs index to this file")
+    args = parser.parse_args(argv)
+    return main(guides_only=args.guides, unavailable=args.unavailable)
+
+
 if __name__ == "__main__":
-    sys.exit(main(guides_only=sys.argv[1:] == ["--guides"]))
+    sys.exit(command_line())

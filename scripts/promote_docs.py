@@ -1,8 +1,8 @@
 """Put the docs of each pinned project into a built site, at docs/<project>/, once all of them are verified.
 
-    python scripts/promote_docs.py [--site _site] [--base /name/ --site-url URL] [--noindex]
+    python scripts/promote_docs.py [--site _site] [--base /name/ --site-url URL] [--noindex] [--unavailable FILE]
 
-Give it the --base, --site-url and --noindex the site was built with. The steps, for every pin together:
+Give it the --base, --site-url, --noindex and --unavailable the site was built with. The steps, for every pin together:
 
     1. check_release.py's checks of the pinned project: a published, immutable release whose tag is on the
        commit, and its docs_fallback if it has one
@@ -92,9 +92,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", default="/", help="path the site is served under, with both slashes (default: /)")
     parser.add_argument("--site-url", default="https://finkyagents.ai", help="scheme and host of the site")
     parser.add_argument("--noindex", action="store_true", help="ask search engines not to index any page")
+    parser.add_argument("--unavailable", type=Path, help="guides to leave off the docs index, as check_release.py writes them")
     args = parser.parse_args(argv)
     try:
-        slugs = promote(load_projects(ROOT / "projects.toml"), args.site, args.base, args.site_url, args.noindex)
+        slugs = promote(load_projects(ROOT / "projects.toml", args.unavailable), args.site, args.base, args.site_url, args.noindex)
     except BuildError as error:
         print(f"promote_docs: {error}", file=sys.stderr)
         return 1

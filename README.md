@@ -218,9 +218,9 @@ writes the pages again once it has put the verified docs in, so a link is there 
 
 | Place | No project has a docs pin | At least one has |
 |---|---|---|
-| "Docs" in the header and footer | `#`, a placeholder | `/docs/` |
-| `/docs/` | Not built: the site's not-found page answers | Lists each project with a pin at its `docs_tag`, and each with only a `docs_fallback` at its `release_tag` |
-| `/llms.txt` | Guides at `release_tag` on GitHub | Names `/docs/` too |
+| "Docs" in the header and footer | `/docs/` if a project has a `docs_fallback`, otherwise `#`, a placeholder | `/docs/` |
+| `/docs/` | Lists each project with a `docs_fallback` at its `release_tag`. Without one it is not built: the site's not-found page answers | Lists each project with a pin at its `docs_tag`, and each with only a `docs_fallback` at its `release_tag` |
+| `/llms.txt` | Guides at `release_tag` on GitHub; `/docs/` is not named | Names `/docs/` too |
 | `/sitemap.xml` | No docs | The docs pages, unless they ask not to be indexed |
 
 A project's page names a guide by its file, `<a href="{{ guide docs/first-task.md#on-windows }}">`, and the build
@@ -241,7 +241,9 @@ from the guide's own file.
 line, the link to all of its guides. Both keys are optional and take their titles from `guides`. These links follow the
 release shown beside them, not the project's page: with a pin, a guide under `docs/` opens its hosted page and any other file
 opens on GitHub at `docs_tag`; without one, all open on GitHub at `release_tag`. A guide or heading that the hosted docs lack is
-left out. `check_release.py`, also with `--guides`, refuses one that would open on GitHub and is not in that release.
+left out. So is one that would open on GitHub and is not in that release: `check_release.py` reports it and fails nothing,
+and writes it to the file named by `--unavailable`, which `build.py` and `promote_docs.py` take with the same option.
+A guide that the project's page names still fails the check.
 
 The rest follows each project's own pin. With one, the docs link of its page leads to `/docs/<slug>/`, and
 its guides in `/llms.txt` and `/docs/<slug>/llms.txt` lead there too, and both list every other page of its
@@ -276,16 +278,17 @@ deployed `/llms.txt` still links the guides at `docs_tag`. Otherwise, in one pul
    then has no docs link. When you set `release_tag`, follow the steps in
    [Moving a project to a new release](#moving-a-project-to-a-new-release), which bring the guide links in
    line with that release and check them.
-   The deploy also refuses a guide that the project's page or the docs index names and no release holds. With the
-   repository gone, take those links out of the page, and `docs_start` and `docs_shortcuts` out of the project.
+   The deploy also refuses a guide that the project's page names and no release holds, and a release that it cannot
+   read for the page or the docs index. With the repository gone, take those links out of the page, and `docs_start`
+   and `docs_shortcuts` out of the project.
 3. Merge. The site is deployed again without that project's docs, and its links are the ones it has
    [without a pin](#where-the-docs-links-lead).
 
 To take back a docs version that was a mistake, revert the pull request that pinned it. The deploy then
 builds the docs of the release before it, which must still be there.
 
-Without a pin, a project can stop a deploy only with a guide that its page names, or `docs_start` or `docs_shortcuts` of a
-project with a `docs_fallback`, and that `release_tag` does not hold or GitHub does not answer for. The deploy asks nothing about its `docs_fallback`. CI does,
+Without a pin, a project can stop a deploy only with a guide that its page names and `release_tag` does not hold, or when
+GitHub does not answer for the guides that its page or the docs index names. The deploy asks nothing about its `docs_fallback`. CI does,
 so an address that stops answering fails the next pull request until the key is corrected or removed.
 
 ## Checks

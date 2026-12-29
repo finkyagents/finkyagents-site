@@ -135,7 +135,8 @@ def write(site: Path, projects: list[dict], base: str, pins: Mapping[str, str] |
     """Write llms.txt at the root of a built site and in the docs of each pinned project. `pins` maps a
     project's slug to the release its docs were built from; it has no effect until they are built. `sources` maps
     it to the Markdown files the built pages were made from."""
-    listed = f"\n- [Documentation]({base}docs/)" if (site / "docs" / "index.html").is_file() else ""
+    # The docs index is named only with hosted docs: without them it leads only to GitHub, as the links below do.
+    listed = f"\n- [Documentation]({base}docs/)" if pins and (site / "docs" / "index.html").is_file() else ""
     sections = [f"## Site\n\n- [Home]({base}){listed}"]
     for project in projects:
         slug, name, summary = project["slug"], project["name"], approved_summary(project)

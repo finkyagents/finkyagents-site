@@ -6,6 +6,8 @@ the pages again with links to them.
     python scripts/build.py                                  the site as served at its own domain
     python scripts/build.py --base /name/ --site-url URL     the same site under a path of another host
     python scripts/build.py --noindex                        the site with every page kept out of search engines
+    python scripts/build.py --unavailable FILE               the docs index without the guides that FILE, written by
+                                                             check_release.py, says the releases lack
 
 Pages are written with links from the root ("/assets/...", "/#projects"); --base puts a prefix in
 front of them. A build under a prefix is a preview, so its pages ask not to be indexed; --noindex
@@ -17,6 +19,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import html
+import json
 import re
 import shutil
 import sys
@@ -54,7 +57,7 @@ LOGO = re.compile(r"/assets/img/(?:[\w-]+/)*[\w-]+\.(?:svg|png|webp)")
 GUIDE_PATH = re.compile(r"([A-Za-z0-9_-][\w.-]*/)*[A-Za-z0-9_-][\w.-]*\.md(#[\w-]+)?", re.ASCII)
 NOINDEX = '<meta name="robots" content="noindex">'
 CHARSET = '<meta charset="utf-8">'
-# The page that lists the projects' docs. It is built only when some are hosted.
+# The page that lists the projects' docs. It is built only when some are hosted or have a docs_fallback.
 DOCS_INDEX = "/docs/"
 
 
@@ -62,8 +65,9 @@ class BuildError(Exception):
     """A mistake in the sources that the build refuses to publish."""
 
 
-def load_projects(path: Path) -> list[dict]:
-    """Read projects.toml and refuse a project the cards could not show."""
+def load_projects(path: Path, unavailable: Path | None = None) -> list[dict]:
+    """Read projects.toml and refuse a project the cards could not show. `unavailable` is a file of the guides that
+    each project's release lacks, by slug: the docs index does not offer them."""
     projects = tomllib.loads(path.read_text(encoding="utf-8")).get("project", [])
     seen = set()
     for project in projects:
@@ -85,7 +89,18 @@ def load_projects(path: Path) -> list[dict]:
         check_guides(project)
         check_offered(project)
     check_featured(projects)
+    if unavailable:
+        leave_out(projects, json.loads(unavailable.read_text(encoding="utf-8")))
     return projects
+
+
+def leave_out(projects: list[dict], unavailable: Mapping[str, Collection[str]]) -> None:
+    """Take these guides out of what the docs index offers. They stay in the guides."""
+    for project in projects:
+        lacking = unavailable.get(project["slug"], ())
+        if project.get("docs_start") in lacking:
+            del project["docs_start"]
+        project["docs_shortcuts"] = [path for path in project.get("docs_shortcuts", []) if path not in lacking]
 
 
 def check_featured(projects: list[dict]) -> None:
@@ -427,11 +442,13 @@ def write_sitemap(site: Path, base: str, site_url: str) -> list[str]:
     return listed
 
 
-def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, noindex: bool = False) -> list[str]:
+def build(
+    src: Path, projects_file: Path, out: Path, base: str, site_url: str, noindex: bool = False, unavailable: Path | None = None
+) -> list[str]:
     """Write the whole site to `out` and return the addresses listed in the sitemap."""
     if not (base.startswith("/") and base.endswith("/")):
         raise BuildError("--base must start and end with a slash")
-    projects = load_projects(projects_file)
+    projects = load_projects(projects_file, unavailable)
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(src / "assets", out / "assets")
@@ -443,8 +460,8 @@ def write_pages(
 ) -> list[str]:
     """Write the site's own pages and the files that list its pages, and return the addresses in the sitemap.
     `pins` maps a project's slug to the release of its docs, which must be in `out` already: every link to
-    hosted docs is written for these projects and no other, and the docs index only when there are some. `sources` maps such a
-    project's slug to the Markdown files its docs have pages of."""
+    hosted docs is written for these projects and no other. The docs index is written when there are some, or a project has a
+    docs_fallback. `sources` maps a pinned project's slug to the Markdown files its docs have pages of."""
     root = f"{site_url.rstrip('/')}{base}"
     noindex = noindex or base != "/"
     partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
@@ -452,19 +469,20 @@ def write_pages(
     values = {f"/{project['slug']}/": page_values(project, partials, pins.get(project["slug"])) for project in projects}
     owners = {f"/{project['slug']}/": project for project in projects}
     values["/"] = {"opening_action": opening_action(projects, partials)}
-    if pins:
+    has_docs = bool(pins) or any("docs_fallback" in project for project in projects)
+    if has_docs:
         entries = (docs_entry(project, partials, pins.get(project["slug"]), out, (sources or {}).get(project["slug"])) for project in projects)
         values[DOCS_INDEX] = {"docs_list": "\n".join(entries)}
 
     for source in sorted((src / "pages").rglob("*.html")):
         relative = source.relative_to(src / "pages")
         path = url_path(relative)
-        if path == DOCS_INDEX and not pins:
+        if path == DOCS_INDEX and not has_docs:
             continue
         try:
             # A canonical link and a share image are read outside the site, so they need whole addresses.
             addresses = {"site_root": root, "canonical": root + quote(path.removeprefix("/"))}
-            shared = {**addresses, "docs_index": DOCS_INDEX if pins else "#"}
+            shared = {**addresses, "docs_index": DOCS_INDEX if has_docs else "#"}
             text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), **shared}
             if project := owners.get(path):
                 slug = project["slug"]
@@ -489,9 +507,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--site-url", default="https://finkyagents.ai", help="scheme and host of the site")
     parser.add_argument("--out", type=Path, default=ROOT / "_site", help="output folder (default: _site)")
     parser.add_argument("--noindex", action="store_true", help="ask search engines not to index any page")
+    parser.add_argument("--unavailable", type=Path, help="guides to leave off the docs index, as check_release.py writes them")
     args = parser.parse_args(argv)
     try:
-        listed = build(ROOT / "src", ROOT / "projects.toml", args.out, args.base, args.site_url, args.noindex)
+        listed = build(ROOT / "src", ROOT / "projects.toml", args.out, args.base, args.site_url, args.noindex, args.unavailable)
     except BuildError as error:
         print(f"build: {error}", file=sys.stderr)
         return 1
