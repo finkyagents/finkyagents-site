@@ -233,4 +233,5 @@ class DocsBuildTest(unittest.TestCase):
     def test_the_published_site_has_no_docs(self) -> None:
         self.assertNotIn("build_docs", (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8"))
         build.build(ROOT / "src", ROOT / "projects.toml", self.site, "/", "https://example.org")
-        self.assertFalse((self.site / "docs").exists())
+        # Only the index of the docs, which leads to each project's repository.
+        self.assertEqual([path.name for path in (self.site / "docs").iterdir()], ["index.html"])

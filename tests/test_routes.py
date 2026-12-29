@@ -1,3 +1,6 @@
+import contextlib
+import functools
+import io
 import json
 import re
 import shutil
@@ -8,7 +11,7 @@ from unittest import mock
 
 import test_release
 from test_components import ROOT, Tree, build, check_site, text
-from test_release import build_docs, contents, promote_docs
+from test_release import build_docs, check_release, contents, promote_docs
 
 SITE = "https://example.org"
 # A project's page that names no guide, for docs that hold no more than their first page.
@@ -34,7 +37,7 @@ HERO = [("Projects", "#projects")]
 RELEASED = {
     "docs/getting-started.md": ("Get started", "What each system runs"),
     "docs/getting-started/agent-assisted-setup.md": ("Set up with an agent's help",),
-    "docs/first-task.md": ("Your first development task", "1. Make the starting repository", "3. Queue the task", "5. Read the change", "What each button does", "On Windows"),
+    "docs/first-task.md": ("Your first development task", "1. Make the starting repository", "3. Queue the task", "4. Check the test run", "5. Read the change", "What each button does", "On Windows"),
     "docs/board.md": ("The board",),
     "docs/workflows.md": ("Workflows", "How a task moves"),
     "docs/public-private.md": ("Public code, private issues",),
@@ -76,6 +79,8 @@ NAMED = [
     ("Get started", "docs/getting-started.md", "getting-started/"),
     ("About the board", "docs/board.md", "board/"),
 ]
+# The guides that the docs index offers for FinkyDeck, in its order: where to start, then the shortcuts.
+OFFERED = ["Get started", "Set up with an agent's help", "Your first development task", "Settings", "Which model and effort runs", "Troubleshooting"]
 
 
 def entry(project: dict) -> str:
@@ -121,19 +126,24 @@ class RoutesTest(test_release.ReleaseTest):
         element = next(Tree((self.site / page).read_text(encoding="utf-8")).root.iter(part))
         return [(text(link), link.get("href", "")) for link in element.iter("a")]
 
+    def headings(self) -> list[str]:
+        """The projects that the docs index names, each with a release."""
+        return [text(heading) for heading in Tree((self.site / "docs/index.html").read_text(encoding="utf-8")).root.iter("h2")]
+
     def docs_links(self, page: str) -> list[str]:
         """Where the page's header and footer lead for docs."""
         return [address for part in ("header", "footer") for name, address in self.links(page, part) if name == "Docs"]
 
     def check_unpinned(self, base: str) -> None:
-        """No docs, nothing that names a route of theirs, and a docs link in place that leads nowhere else."""
+        """No hosted docs and nothing that names a route of theirs: only the docs index, which leads to GitHub."""
         files = contents(self.site)
-        self.assertEqual([name for name in files if name.startswith("docs/")], [])
+        self.assertEqual([name for name in files if name.startswith("docs/")], ["docs/index.html"])
         for name, content in files.items():
             # The addresses on GitHub hold a docs folder too, but do not start with it.
-            self.assertNotRegex(content, rf"""["(>]({SITE})?{base}docs/""".encode(), name)
+            self.assertNotRegex(content, rf"""["(>]({SITE})?{base}docs/[a-z]""".encode(), name)
         for page in (name for name in files if name.endswith(".html")):
-            self.assertEqual(self.docs_links(page), ["#", "#"], page)
+            self.assertEqual(self.docs_links(page), [f"{base}docs/"] * 2, page)
+        self.assertNotIn(f"]({base}docs/", files["llms.txt"].decode())
         self.assertEqual(self.links("index.html", "section"), HERO)
         index = files["llms.txt"].decode()
         self.assertIn("- [Finkydeck documentation](https://github.com/example/sample/tree/v0.3.0/docs)\n", index)
@@ -153,6 +163,19 @@ class RoutesTest(test_release.ReleaseTest):
                 self.assertIn(fallback, self.links("finkydeck/index.html", "main"))
                 self.assertEqual(self.links("other/index.html", "main"), [])
 
+    def test_fallbacks_alone_have_a_docs_index_and_a_site_without_docs_has_none(self) -> None:
+        offered = {"docs_start": "docs/index.md", "docs_shortcuts": ["docs/settings.md"]}
+        blob, tree = "https://github.com/example/sample/blob/v0.3.0/docs", "https://github.com/example/sample/tree/v0.3.0/docs"
+        for base in ("/", "/preview/"):
+            with self.subTest(base):
+                self.deploy(base, self.project() | offered, self.project("other", fallback=False))
+                expected = [("Start", f"{blob}/index.md"), ("Settings", f"{blob}/settings.md"), ("Guides for v0.3.0", tree)]
+                self.assertEqual(self.links("docs/index.html", "main"), expected)
+                self.assertEqual(self.headings(), ["Finkydeck · v0.3.0"])
+                files = self.deploy(base, self.project(fallback=False) | offered)
+                self.assertNotIn("docs/index.html", files)
+                self.assertEqual(self.docs_links("index.html"), ["#", "#"])
+
     def test_a_pin_routes_its_own_project_and_no_other(self) -> None:
         for base in ("/", "/preview/"):
             for fallback in (True, False):
@@ -161,7 +184,6 @@ class RoutesTest(test_release.ReleaseTest):
                     for page in ("index.html", "404.html", "finkydeck/index.html", "other/index.html", "docs/index.html"):
                         self.assertEqual(self.docs_links(page), [f"{base}docs/"] * 2, page)
                     self.assertEqual(self.links("index.html", "section"), HERO)
-                    self.assertEqual(self.links("docs/index.html", "main"), [("Finkydeck · v0.3.0", f"{base}docs/finkydeck/")])
                     index = files["docs/index.html"].decode()
                     self.assertEqual(index.count(f'<a href="{base}docs/" aria-current="page">'), 2)
                     self.assertEqual(text(next(Tree(index).root.iter("h1"))), "Documentation")
@@ -169,6 +191,8 @@ class RoutesTest(test_release.ReleaseTest):
                     self.assertNotIn(b"/tree/v0.3.0/docs", files["finkydeck/index.html"])
                     others = [("Guides for v0.3.0", "https://github.com/example/sample/tree/v0.3.0/docs")] if fallback else []
                     self.assertEqual(self.links("other/index.html", "main"), others)
+                    self.assertEqual(self.links("docs/index.html", "main"), [("Guides for v0.3.0", f"{base}docs/finkydeck/"), *others])
+                    self.assertEqual(self.headings(), ["Finkydeck · v0.3.0", "Other · v0.3.0"][: 1 + len(others)])
                     self.assertEqual([name for name, content in files.items() if b"docs/other/" in content], [])
 
     def test_the_agent_index_names_the_docs_that_are_there(self) -> None:
@@ -188,8 +212,9 @@ class RoutesTest(test_release.ReleaseTest):
     def test_the_release_shown_is_the_one_of_the_docs(self) -> None:
         self.second_release()
         self.deploy("/", self.project(pin="v0.4.0"), self.project("other", pin="v0.3.0"))
-        entries = [("Finkydeck · v0.4.0", "/docs/finkydeck/"), ("Other · v0.3.0", "/docs/other/")]
+        entries = [("Guides for v0.4.0", "/docs/finkydeck/"), ("Guides for v0.3.0", "/docs/other/")]
         self.assertEqual(self.links("docs/index.html", "main"), entries)
+        self.assertEqual(self.headings(), ["Finkydeck · v0.4.0", "Other · v0.3.0"])
         self.assertIn(("Guides for v0.4.0", "/docs/finkydeck/"), self.links("finkydeck/index.html", "main"))
 
     def test_a_heading_that_the_pinned_release_lacks_is_not_linked(self) -> None:
@@ -247,7 +272,7 @@ class RoutesTest(test_release.ReleaseTest):
                     links = dict(re.findall(r"(?m)^- \[(.*)\]\((.*)\)$", files[name].decode()))
                     self.assertEqual({guide["title"]: links.get(guide["title"]) for guide in project["guides"]}, expected, name)
                 self.assertEqual(self.deploy(base, unpinned), before)
-                self.assertEqual([name for name in before if name.startswith("docs/")], [])
+                self.assertEqual([name for name in before if name.startswith("docs/")], ["docs/index.html"])
                 self.assertEqual([name for name, content in before.items() if f"{base}docs/finkydeck/".encode() in content], [])
 
     def guide_links(self) -> list[tuple[str, str]]:
@@ -282,6 +307,68 @@ class RoutesTest(test_release.ReleaseTest):
             self.assertIn(("Source of v99.0.0", "https://github.com/example/sample/tree/v99.0.0"), links)
             self.assertIn(("release v99.0.0", "https://github.com/example/sample/releases/tag/v99.0.0"), links)
 
+    def test_the_docs_index_opens_the_start_and_each_shortcut_at_the_release_of_the_docs(self) -> None:
+        pinned = self.listed()
+        self.git("tag", "v99.0.0")
+        # The page has moved on to a newer release than the hosted docs, which the index lists.
+        pinned |= self.at("v99.0.0")
+        other = {key: value for key, value in pinned.items() if key not in ("docs_tag", "docs_commit", "featured")} | {"slug": "other", "name": "Other"}
+        paths = {guide["title"]: guide["path"] for guide in pinned["guides"]}
+        tag, github = pinned["docs_tag"], "https://github.com/example/sample"
+        for base in ("/", "/preview/"):
+            with self.subTest(base):
+                self.deploy(base, pinned, other, renderer=True)
+                hosted = {title: f"{base}docs/finkydeck/{route}" for title, route in HOSTED.items()}
+                hosted |= {title: f"{github}/blob/{tag}/{path}" for title, path in ON_GITHUB.items()}
+                self.assertEqual(self.links("docs/index.html", "main"), [
+                    *((title, hosted[title]) for title in OFFERED), (f"Guides for {tag}", f"{base}docs/finkydeck/"),
+                    *((title, f"{github}/blob/v99.0.0/{paths[title]}") for title in OFFERED), ("Guides for v99.0.0", f"{github}/tree/v99.0.0/docs"),
+                ])
+                self.assertEqual(self.headings(), [f"FinkyDeck · {tag}", "Other · v99.0.0"])
+                # The first task leads on to the steps that check its tests and read its change.
+                route = dict(self.links("docs/index.html", "main")[: len(OFFERED)])["Your first development task"].removeprefix(base)
+                steps = {part.get("id"): text(part) for part in Tree((self.site / route / "index.html").read_text(encoding="utf-8")).root.iter("h2")}
+                for step, heading in (("4-check-the-test-run", "4. Check the test run"), ("5-read-the-change", "5. Read the change")):
+                    self.assertIn(heading, steps[step])
+
+    def test_the_docs_index_leaves_out_a_guide_that_the_hosted_docs_lack(self) -> None:
+        plain = self.project(pin="v0.3.0")
+        index = self.deploy("/", plain)["llms.txt"]
+        for start, shortcuts, offered in (
+            ("docs/index.md", ["docs/settings.md"], ["Start"]),
+            ("docs/settings.md", ["docs/index.md"], ["Start"]),
+            ("docs/settings.md", ["docs/settings.md"], []),
+        ):
+            with self.subTest(start, shortcuts=shortcuts):
+                files = self.deploy("/", plain | {"docs_start": start, "docs_shortcuts": shortcuts})
+                self.assertEqual([name for name, _ in self.links("docs/index.html", "main")], [*offered, "Guides for v0.3.0"])
+                page = files["docs/index.html"].decode()
+                # A shortcut does not take the place of a start that is missing, and no empty list is left.
+                self.assertEqual(page.count("button-primary"), start == "docs/index.md")
+                self.assertEqual(page.count("shortcuts"), shortcuts == ["docs/index.md"])
+                self.assertEqual(files["llms.txt"], index)
+
+    def test_a_shortcut_that_the_release_lacks_is_left_off_the_docs_index(self) -> None:
+        plain = self.project() | {"docs_start": "docs/index.md", "docs_shortcuts": ["docs/settings.md"]}
+        listed, unavailable = self.work / "projects.toml", self.work / "unavailable.json"
+        for pin in ("", "v0.3.0"):
+            with self.subTest(pin=pin):
+                # Outside docs/, so that a pinned project opens it on GitHub too.
+                project = plain | (self.project(pin=pin) if pin else {})
+                project["guides"] = [*plain["guides"], {"title": "Gone", "path": "SECURITY.md"}]
+                project["docs_shortcuts"] = ["SECURITY.md", "docs/index.md"]
+                listed.write_text(entry(project), encoding="utf-8")
+                with mock.patch.object(check_release, "ROOT", self.work), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(check_release.main(self.source, True, unavailable), 0)
+                self.assertIn("v0.3.0 has no SECURITY.md", output.getvalue())
+                promote = functools.partial(promote_docs.promote, source=self.source, src=self.src)
+                flags = ["--unavailable", str(unavailable)]
+                with mock.patch.object(build, "ROOT", self.work), mock.patch.object(promote_docs, "ROOT", self.work), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(build.main(["--out", str(self.site), *flags]), 0)
+                    with mock.patch.object(promote_docs, "promote", promote), mock.patch.object(build_docs, "render", test_release.render):
+                        self.assertEqual(promote_docs.main(["--site", str(self.site), *flags]), 0)
+                self.assertEqual([name for name, _ in self.links("docs/index.html", "main")], ["Start", "Start", "Guides for v0.3.0"])
+
     def test_docs_without_a_heading_that_the_page_names_are_not_promoted(self) -> None:
         project = self.listed()
         headings = (f"## {heading}\n" for heading in RELEASED["docs/first-task.md"][1:] if heading != "On Windows")
@@ -290,13 +377,14 @@ class RoutesTest(test_release.ReleaseTest):
         project |= self.at("v99.0.0") | {"docs_tag": "v99.0.0", "docs_commit": self.git("rev-parse", "v99.0.0")}
         with self.assertRaisesRegex(build.BuildError, "finkydeck/index.html: the hosted docs of v99.0.0 have no docs/first-task.md#on-windows"):
             self.deploy("/", project, renderer=True)
-        self.assertEqual([name for name in contents(self.site) if name.startswith("docs/")], [])
+        self.assertEqual([name for name in contents(self.site) if name.startswith("docs/")], ["docs/index.html"])
         self.assertTrue(all("/blob/v99.0.0/" in address for _, address in self.guide_links()))
 
     def test_removing_one_of_two_pins_keeps_the_other(self) -> None:
         self.deploy("/", self.project(pin="v0.3.0"), self.project("other", pin="v0.3.0"))
         files = self.deploy("/", self.project(), self.project("other", pin="v0.3.0"))
-        self.assertEqual(self.links("docs/index.html", "main"), [("Other · v0.3.0", "/docs/other/")])
+        entries = [("Guides for v0.3.0", "https://github.com/example/sample/tree/v0.3.0/docs"), ("Guides for v0.3.0", "/docs/other/")]
+        self.assertEqual(self.links("docs/index.html", "main"), entries)
         self.assertEqual([name for name, content in files.items() if b"docs/finkydeck" in name.encode() + content], [])
 
     def test_only_a_new_pin_changes_the_docs_and_their_address_stays(self) -> None:

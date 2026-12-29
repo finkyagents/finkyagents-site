@@ -94,6 +94,13 @@ class GuideLinksTest(unittest.TestCase):
         with self.assertRaisesRegex(build.BuildError, "no value for {{ guide docs/first-task.md }}"):
             self.links("docs/first-task.md")
 
+    def test_the_docs_index_can_offer_only_guides_of_the_list(self) -> None:
+        for key in ('docs_start = "docs/gone.md"', 'docs_start = "docs/settings/ports.md"', 'docs_start = ""', 'docs_shortcuts = ["docs/index.md", "docs/gone.md"]',
+                    'docs_shortcuts = "docs/index.md"', "docs_shortcuts = [1]"):
+            self.site.write("projects.toml", RELEASED.replace("guides = [", f"{key}\nguides = ["))
+            with self.subTest(key), self.assertRaisesRegex(build.BuildError, f"Two: {key.partition(' ')[0]} "):
+                build.load_projects(self.site.projects)
+
 
 if __name__ == "__main__":
     unittest.main()

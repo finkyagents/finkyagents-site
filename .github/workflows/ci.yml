@@ -35,10 +35,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uv run --locked python scripts/check_release.py
+      - run: uv run --locked python scripts/check_release.py --unavailable "$RUNNER_TEMP/unavailable.json"
       # The deploy's own steps, so that a pin it could not promote fails before it is merged.
-      - run: uv run --locked python scripts/build.py --noindex
-      - run: uv run --locked python scripts/promote_docs.py --noindex
+      - run: uv run --locked python scripts/build.py --noindex --unavailable "$RUNNER_TEMP/unavailable.json"
+      - run: uv run --locked python scripts/promote_docs.py --noindex --unavailable "$RUNNER_TEMP/unavailable.json"
 
   commits:
     name: commit messages

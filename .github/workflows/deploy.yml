@@ -23,13 +23,14 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: sh scripts/check.sh
-      # A page's guides must be in its release, or their links on GitHub lead nowhere.
-      - run: uv run --locked python scripts/check_release.py --guides
+      # A page's guides must be in its release, or their links on GitHub lead nowhere. A guide that only the
+      # docs index names and the release lacks is written down, and left off the index.
+      - run: uv run --locked python scripts/check_release.py --guides --unavailable "$RUNNER_TEMP/unavailable.json"
       # The pages stay out of search engines until the owner approves indexing: see "Search engines and
       # shared links" in the README.
-      - run: uv run --locked python scripts/build.py --noindex
+      - run: uv run --locked python scripts/build.py --noindex --unavailable "$RUNNER_TEMP/unavailable.json"
       # Does nothing while no project pins its docs. A failure stops the job, so the last deployed site stays.
-      - run: uv run --locked python scripts/promote_docs.py --noindex
+      - run: uv run --locked python scripts/promote_docs.py --noindex --unavailable "$RUNNER_TEMP/unavailable.json"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site

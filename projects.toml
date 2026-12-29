@@ -21,6 +21,8 @@
 #   guides      Markdown files of the repository as of release_tag, for /llms.txt: each has the title the
 #               file or its section has there, and a path, with #heading for a section. List only what
 #               that release has. The project's page can link only to these files
+#   docs_start  the guide that /docs/ offers first, by its path in guides, whose title it shows; optional
+#   docs_shortcuts  more of its guides that /docs/ links to, as a list of paths in guides; optional
 
 [[project]]
 slug = "finkydeck"
@@ -35,6 +37,14 @@ docs_commit = "eb94834b7528fed2729e9d2cb077fce15e0646a3"
 logo = "/assets/img/finkydeck/finkydeck-mark.svg"
 page = true
 featured = true
+docs_start = "docs/getting-started.md"
+docs_shortcuts = [
+  "docs/getting-started/agent-assisted-setup.md",
+  "docs/first-task.md",
+  "docs/settings.md",
+  "docs/settings.md#which-model-and-effort-runs",
+  "vscode/README.md#troubleshooting",
+]
 guides = [
   { title = "Get started", path = "docs/getting-started.md" },
   { title = "Set up with an agent's help", path = "docs/getting-started/agent-assisted-setup.md" },
