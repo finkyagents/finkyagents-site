@@ -78,7 +78,7 @@
 }
 
 /* Where there is room, the links stand in the bar and nothing has to be opened. */
-@media print, (min-width: 60em) {
+@media print, (width >= 60em) {
   .finky-bar .finky-open,
   .finky-bar .finky-links[popover],
   .finky-top > .md-top,
@@ -146,7 +146,7 @@ html {
 
 /* On a phone the bar and the header share one row, which stays at the top. Nothing else floats: the
    page's sections are listed above it, and the way back to the top is in the row. */
-@media screen and (max-width: 59.984375em) {
+@media screen and (width < 60em) {
   .finky-top {
     position: sticky;
     top: 0;
