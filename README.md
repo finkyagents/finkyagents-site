@@ -221,7 +221,7 @@ writes the pages again once it has put the verified docs in, so a link is there 
 | "Docs" in the header and footer | `/docs/` if a project has a `docs_fallback`, otherwise `#`, a placeholder | `/docs/` |
 | `/docs/` | Lists each project with a `docs_fallback` at its `release_tag`. Without one it is not built: the site's not-found page answers | Lists each project with a pin at its `docs_tag`, and each with only a `docs_fallback` at its `release_tag` |
 | `/llms.txt` | Guides at `release_tag` on GitHub; `/docs/` is not named | Names `/docs/` too |
-| `/sitemap.xml` | No docs | The docs pages, unless they ask not to be indexed |
+| `/sitemap.xml` | `/docs/` if a project has a `docs_fallback` and the build may be indexed, otherwise no docs | The docs pages, unless they ask not to be indexed |
 
 A project's page names a guide by its file, `<a href="{{ guide docs/first-task.md#on-windows }}">`, and the build
 writes the address. The page describes `release_tag`, so its guides are always those of that release:
