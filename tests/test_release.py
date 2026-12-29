@@ -357,8 +357,8 @@ class PageGuideTest(ReleaseTest):
                 self.assertEqual(unavailable, expected)
 
     def test_a_missing_guide_that_the_page_names_fails_even_when_the_docs_index_offers_it(self) -> None:
-        errors = self.problems("v0.4.0", "docs/gone.md", guides_only=True, offered={"guides": [{"title": "Gone", "path": "docs/gone.md"}], "docs_start": "docs/gone.md"})
-        self.assertIn("v0.4.0 has no docs/gone.md", errors)
+        offered = {"guides": [{"title": "Gone", "path": "docs/gone.md"}], "docs_start": "docs/gone.md"}
+        self.assertIn("v0.4.0 has no docs/gone.md", self.problems("v0.4.0", "docs/gone.md", guides_only=True, offered=offered))
 
 
 class PromotionTest(ReleaseTest):

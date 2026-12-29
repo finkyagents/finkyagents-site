@@ -934,8 +934,7 @@
     color: var(--card-foreground);
     overflow-wrap: anywhere;
 
-    h2,
-    h3 {
+    h2, h3 {
       font-size: 1.75rem;
       line-height: 2rem;
     }

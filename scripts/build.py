@@ -6,8 +6,7 @@ the pages again with links to them.
     python scripts/build.py                                  the site as served at its own domain
     python scripts/build.py --base /name/ --site-url URL     the same site under a path of another host
     python scripts/build.py --noindex                        the site with every page kept out of search engines
-    python scripts/build.py --unavailable FILE               the docs index without the guides that FILE, written by
-                                                             check_release.py, says the releases lack
+    python scripts/build.py --unavailable FILE               no docs index links to what check_release.py wrote to FILE
 
 Pages are written with links from the root ("/assets/...", "/#projects"); --base puts a prefix in
 front of them. A build under a prefix is a preview, so its pages ask not to be indexed; --noindex
@@ -442,9 +441,7 @@ def write_sitemap(site: Path, base: str, site_url: str) -> list[str]:
     return listed
 
 
-def build(
-    src: Path, projects_file: Path, out: Path, base: str, site_url: str, noindex: bool = False, unavailable: Path | None = None
-) -> list[str]:
+def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, noindex: bool = False, unavailable: Path | None = None) -> list[str]:
     """Write the whole site to `out` and return the addresses listed in the sitemap."""
     if not (base.startswith("/") and base.endswith("/")):
         raise BuildError("--base must start and end with a slash")
@@ -460,8 +457,8 @@ def write_pages(
 ) -> list[str]:
     """Write the site's own pages and the files that list its pages, and return the addresses in the sitemap.
     `pins` maps a project's slug to the release of its docs, which must be in `out` already: every link to
-    hosted docs is written for these projects and no other. The docs index is written when there are some, or a project has a
-    docs_fallback. `sources` maps a pinned project's slug to the Markdown files its docs have pages of."""
+    hosted docs, and their part of the docs index, is written for these projects and no other. `sources` maps such a
+    project's slug to the Markdown files its docs have pages of."""
     root = f"{site_url.rstrip('/')}{base}"
     noindex = noindex or base != "/"
     partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
@@ -471,8 +468,7 @@ def write_pages(
     values["/"] = {"opening_action": opening_action(projects, partials)}
     has_docs = bool(pins) or any("docs_fallback" in project for project in projects)
     if has_docs:
-        entries = (docs_entry(project, partials, pins.get(project["slug"]), out, (sources or {}).get(project["slug"])) for project in projects)
-        values[DOCS_INDEX] = {"docs_list": "\n".join(entries)}
+        values[DOCS_INDEX] = {"docs_list": "\n".join(docs_entry(p, partials, pins.get(p["slug"]), out, (sources or {}).get(p["slug"])) for p in projects)}
 
     for source in sorted((src / "pages").rglob("*.html")):
         relative = source.relative_to(src / "pages")

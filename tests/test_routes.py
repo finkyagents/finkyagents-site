@@ -1,4 +1,5 @@
 import contextlib
+import functools
 import io
 import json
 import re
@@ -311,8 +312,7 @@ class RoutesTest(test_release.ReleaseTest):
         self.git("tag", "v99.0.0")
         # The page has moved on to a newer release than the hosted docs, which the index lists.
         pinned |= self.at("v99.0.0")
-        other = {key: value for key, value in pinned.items() if key not in ("docs_tag", "docs_commit")} | {"slug": "other", "name": "Other"}
-        del other["featured"]
+        other = {key: value for key, value in pinned.items() if key not in ("docs_tag", "docs_commit", "featured")} | {"slug": "other", "name": "Other"}
         paths = {guide["title"]: guide["path"] for guide in pinned["guides"]}
         tag, github = pinned["docs_tag"], "https://github.com/example/sample"
         for base in ("/", "/preview/"):
@@ -361,25 +361,13 @@ class RoutesTest(test_release.ReleaseTest):
                 with mock.patch.object(check_release, "ROOT", self.work), contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(check_release.main(self.source, True, unavailable), 0)
                 self.assertIn("v0.3.0 has no SECURITY.md", output.getvalue())
-                build.build(self.src, listed, self.site, "/", SITE, unavailable=unavailable)
-                if pin:
-                    with mock.patch.object(build_docs, "render", test_release.render):
-                        promote_docs.promote(build.load_projects(listed, unavailable), self.site, "/", SITE, False, self.source, self.src)
+                promote = functools.partial(promote_docs.promote, source=self.source, src=self.src)
+                flags = ["--unavailable", str(unavailable)]
+                with mock.patch.object(build, "ROOT", self.work), mock.patch.object(promote_docs, "ROOT", self.work), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(build.main(["--out", str(self.site), *flags]), 0)
+                    with mock.patch.object(promote_docs, "promote", promote), mock.patch.object(build_docs, "render", test_release.render):
+                        self.assertEqual(promote_docs.main(["--site", str(self.site), *flags]), 0)
                 self.assertEqual([name for name, _ in self.links("docs/index.html", "main")], ["Start", "Start", "Guides for v0.3.0"])
-
-    def test_the_command_line_build_and_promotion_leave_out_what_the_check_found(self) -> None:
-        unavailable = self.work / "unavailable.json"
-        unavailable.write_text(json.dumps({"finkydeck": ["docs/getting-started.md", "docs/first-task.md"]}), encoding="utf-8")
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(build.main(["--out", str(self.site), "--unavailable", str(unavailable)]), 0)
-        names = [name for name, _ in self.links("docs/index.html", "main")]
-        self.assertNotIn("Get started", names)
-        self.assertNotIn("Your first development task", names)
-        self.assertIn("Settings", names)
-        with mock.patch.object(promote_docs, "promote", return_value=[]) as promoted, contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(promote_docs.main(["--site", str(self.site), "--unavailable", str(unavailable)]), 0)
-        project = next(project for project in promoted.call_args.args[0] if project["slug"] == "finkydeck")
-        self.assertNotIn("docs/first-task.md", build.offered(project))
 
     def test_docs_without_a_heading_that_the_page_names_are_not_promoted(self) -> None:
         project = self.listed()
