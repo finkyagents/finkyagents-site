@@ -167,6 +167,8 @@ Then:
   both show. Images are never recoloured.
 - The tints of admonitions are the renderer's own colours, not the site's. So are their icons, with a layer of
   the site's text colour over them.
+- The panel of the search box is translucent. While the box has the focus, the page behind it is covered with
+  the background colour, through the element the renderer appends to the body to hold it.
 - The search box and most tints need a browser that knows `light-dark()` and relative colours.
 - Pages are listed in the order of their file names.
 - Mermaid diagrams are off, because the renderer loads their script from another host. For the same
