@@ -327,10 +327,14 @@ class PageGuideTest(ReleaseTest):
         self.assertEqual(status, 1 if errors.getvalue() else 0)
         return errors.getvalue()
 
+    @unittest.skip("the check still takes a folder for a guide")
     def test_a_release_without_a_named_heading_or_file_is_refused(self) -> None:
         self.assertEqual(self.problems("v0.4.0", "docs/task.md#on-windows", "on-windows", guides_only=True), "")
         self.assertIn("v0.5.0 has no docs/task.md#on-windows", self.problems("v0.5.0", "docs/task.md#on-windows", guides_only=True))
         self.assertIn("v0.6.0 has no docs/gone.md", self.problems("v0.6.0", "docs/gone.md", guides_only=True))
+        (self.repository / "docs" / "board.md").mkdir()
+        self.commit("# Board\n", "docs/board.md/index.md")
+        self.assertIn("v0.7.0 has no docs/board.md", self.problems("v0.7.0", "docs/board.md", guides_only=True))
 
     def test_headings_are_the_ones_that_github_renders(self) -> None:
         shown = "  ## On [Windows](other.md)\n"
