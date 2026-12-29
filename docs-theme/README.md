@@ -130,7 +130,7 @@ under `docs/` but the folders of projects that have a trusted build there.
 
 Below 60em, where the renderer hides the page's contents behind a floating button, `docs.css` puts the bar
 and the header in one row that stays at the top. The bar's links are a popover there, which opens and closes
-without scripts; its button shows the release. While the keyboard's focus is outside the bar, an open
+without scripts; its button shows the release, and a panel too tall for the screen scrolls. A browser without popovers keeps two rows there, with the links in the bar. While the keyboard's focus is outside the bar, an open
 popover cannot be seen or clicked, so it does not cover what has the focus. The section list takes the place of the floating button, and the
 button back to the top is in the row, so nothing lies over the text. From 60em on, the bar shows its links,
 and the section list is hidden because the renderer's own stands beside the text.
