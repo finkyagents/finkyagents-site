@@ -8,6 +8,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,6 +54,13 @@ def encoded(value: float) -> float:
 
 def decoded(value: float) -> float:
     return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def over(top: list[float], under: list[float], alpha: float, linear_input: bool = True) -> list[float]:
+    """The linear colour of one laid over another with an opacity. Both are linear, or both as sRGB writes them."""
+    if linear_input:
+        top, under = list(map(encoded, top)), list(map(encoded, under))
+    return [decoded(alpha * a + (1 - alpha) * b) for a, b in zip(top, under, strict=True)]
 
 
 def contrast(one: list[float], other: list[float]) -> float:
@@ -334,28 +342,47 @@ class DocsThemeTest(unittest.TestCase):
                 self.assertEqual(sheets[-3:], [f"{base}assets/css/{sheet}.css" for sheet in ("tokens", "docs", "menu")], name)
                 self.assertTrue(sheets[:-3], "the renderer's own styles come first")
 
+    def bundle(self) -> str:
+        """The renderer's script as the site serves it, the styles of its search box among its text."""
+        folder = self.sites["/"] / "docs" / "finkydeck" / "assets" / "javascripts"
+        return next(folder.glob("bundle.*.js")).read_text(encoding="utf-8")
+
+    def search_colours(self) -> Iterator[tuple]:
+        """For each theme: the text, the search panel over the page and the muted colour, with the box's opacities."""
+        tokens = (CSS / "tokens.css").read_text(encoding="utf-8")
+        opacity, faint = (float(re.findall(rf"--alpha-{name}:(\.\d+);", self.bundle())[0]) for name in ("light", "lighter"))
+        for theme, (text, card, page, muted) in enumerate(zip(*(themes(f"--{n}", tokens) for n in ("foreground", "card", "background", "muted")), strict=True)):
+            yield theme, text, over(card, page, opacity), muted, opacity, faint
+
     def test_the_captions_of_the_search_box_can_be_read_in_both_themes(self) -> None:
-        styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
         squared = " ".join(f"calc({channel} * {channel} / 255)" for channel in "rgb")
         self.assertIn(f"--color-foreground: from var(--foreground) {squared};", styles)
-        bundle = next((self.sites["/"] / "docs" / "finkydeck" / "assets" / "javascripts").glob("bundle.*.js")).read_text(encoding="utf-8")
+        bundle = self.bundle()
         # The box is a shadow tree on a plain element of the body, and lets the page show through its panel.
         self.assertIn('=document.createElement("div");document.body.appendChild(', bundle)
         self.assertIn('.attachShadow({mode:"open"})', bundle)
         self.assertIn("background-color:rgba(var(--color-background)/var(--alpha-light))", bundle)
-        # Over a picture no colour of the captions would do, so while the box has the focus its element
-        # puts the page's own colour over everything behind it.
-        rule = re.findall(r"\nbody > div:focus \{([^{}]*)\}", styles)
-        self.assertEqual(len(rule), 1)
-        for declaration in ("width: 100%;", "background: var(--background);"):
-            self.assertIn(declaration, rule[0])
-        opacity, faint = (float(re.findall(rf"--alpha-{name}:(\.\d+);", bundle)[0]) for name in ("light", "lighter"))
-        for theme, (text, card, page, muted) in enumerate(zip(*(themes(f"--{n}", tokens) for n in ("foreground", "card", "background", "muted")), strict=True)):
-            panel = [decoded(opacity * encoded(c) + (1 - opacity) * encoded(p)) for c, p in zip(card, page, strict=True)]
+        # Over a picture no colour of the captions would do, so behind the open box lies the page's own
+        # colour, wherever the focus is.
+        self.assertIn(".r[open]::backdrop{background:var(--md-default-bg-color)}", bundle)
+        self.assertNotIn("body > div", styles, "nothing about the box waits for it to have the focus")
+        for theme, text, panel, muted, _, faint in self.search_colours():
             # The faintest captions lie on the panel; a result's path, at 0.55, also on the muted colour.
             for strength, back in ((faint, panel), (0.55, panel), (0.55, muted)):
-                mixed = [decoded(strength * encoded(over) ** 2 + (1 - strength) * encoded(below)) for over, below in zip(text, back, strict=True)]
+                mixed = over([value ** 2 for value in map(encoded, text)], list(map(encoded, back)), strength, linear_input=False)
                 self.assertGreaterEqual(contrast(mixed, back), 4.5, f"theme {theme} at {strength}")
+
+    def test_the_tags_label_of_the_filters_can_be_read_in_both_themes(self) -> None:
+        rules = "".join(re.findall(r"\.X\{([^{}]*)\}", self.bundle()))
+        self.assertIn("margin:4px 0 0", rules, "the label's rule")
+        fade = float(next(iter(re.findall(r"opacity:([\d.]+)", rules)), 1))
+        for theme, text, panel, muted, opacity, faint in self.search_colours():
+            # The filters stand beside the results, or over them on a phone, each with its own opacity.
+            for cover in (faint, opacity):
+                back = over(muted, panel, cover)
+                label = over([value ** 2 for value in map(encoded, text)], list(map(encoded, back)), opacity * fade, linear_input=False)
+                self.assertGreaterEqual(contrast(label, back), 4.5, f"theme {theme} on a cover of {cover}")
 
     def test_a_page_may_load_from_its_own_host_only(self) -> None:
         self.assertIn('src="https://example.com/remote.png"', self.page("/", TASK))
@@ -422,6 +449,13 @@ class DocsBuildTest(unittest.TestCase):
         self.refuse("page does not exist")
         (self.docs / "index.md").unlink()
         self.refuse("index.md")
+
+    def test_a_renderer_that_styles_its_search_box_otherwise_is_refused(self) -> None:
+        scripts = self.docs / "assets" / "javascripts"
+        scripts.mkdir(parents=True)
+        (scripts / "bundle.0.min.js").write_text("var style='.r::backdrop{background:#000}';", encoding="utf-8")
+        with self.assertRaisesRegex(build.BuildError, "search box"):
+            build_docs.mend_search(self.docs)
 
     def test_a_link_out_of_the_folder_is_refused(self) -> None:
         for name, target in (("notes.md", ROOT / "README.md"), ("folder", ROOT / "tests"), ("gone.md", "missing")):
