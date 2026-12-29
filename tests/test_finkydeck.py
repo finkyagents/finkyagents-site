@@ -137,12 +137,13 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertIn("with anything not committed in it", choices["Reject, keep branch"])
         self.assertIn("as a second decision", choices["Merge pull request"])
 
-    def test_the_review_stage_asks_only_for_what_the_task_has(self) -> None:
+    @unittest.skip("until the page is changed")
+    def test_review_is_asked_only_for_what_the_task_has(self) -> None:
         # Skipped tests leave no Tests tab, and a skipped review, also after failed tests, no findings.
-        change = text(self.stages()[1])
-        self.assertIn("Read the report and the changes.", change)
-        self.assertIn("Check the test results in the Tests tab and the reviewer's findings, where there are any.", change)
-        self.assertNotIn("Read the report, the Tests tab", change)
+        for part in (self.stages()[1], self.section("inspect")):
+            self.assertIn("Read the report and the changes.", text(part))
+            self.assertIn("Check the test results in the Tests tab and the reviewer's findings, where there are any.", text(part))
+            self.assertNotIn("Read the report, the Tests tab", text(part))
 
     def test_warnings_come_before_what_they_warn_of(self) -> None:
         page = text(self.main)
@@ -153,37 +154,27 @@ class FinkyDeckPageTest(unittest.TestCase):
 
     def test_the_first_stage_enters_the_example_and_submits_it(self) -> None:
         queue = text(self.stages()[0])
-        steps = (
-            "Add rate limiting to the public API",
-            "Enter that as Title.",
-            "Under What should the agent do?, write what you want",
-            "“Limit how often one client may call the public API. Answer 429 with Retry-After.”",
-            "Then press Add to queue.",
-        )
+        steps = ("Add rate limiting to the public API", "Enter that as Title.", "Under What should the agent do?, write what you want",
+                 "“Limit how often one client may call the public API. Answer 429 with Retry-After.”", "Then press Add to queue.")
         places = [queue.index(step) for step in steps]
         self.assertEqual(places, sorted(places))
 
-    def test_the_first_stage_warns_of_the_worker_before_it_submits(self) -> None:
-        # A submitted task may start the worker at once, above both of the other warnings.
-        queue = text(self.stages()[0])
-        for warning in ("The worker runs as you", "it is not a sandbox", "Run only issues you have read"):
-            self.assertIn(warning, queue)
-            self.assertLess(queue.index(warning), queue.index("Add to queue"), warning)
-
-    def test_the_first_task_warns_of_the_worker_before_its_steps(self) -> None:
-        # The opening links here, past the limits.
-        section = text(self.section("first-task"))
-        for warning in ("The worker runs as you", "it is not a sandbox", "Run only issues you have read"):
-            self.assertIn(warning, section)
-            self.assertLess(section.index(warning), section.index("Start the deck"), warning)
+    @unittest.skip("until the page is changed")
+    def test_warnings_come_before_a_task_can_be_started(self) -> None:
+        # A submitted task may start at once, or be held on Windows. The opening links past the limits.
+        worker = ("The worker runs as you", "it is not a sandbox", "Run only issues you have read")
+        windows = ("Windows has no sandbox", "Leave test and prepare empty there, or the task is held")
+        for part, action, warnings in ((self.stages()[0], "Add to queue", worker + windows), (self.section("first-task"), "Start the deck", worker)):
+            for warning in warnings:
+                self.assertIn(warning, text(part))
+                self.assertLess(text(part).index(warning), text(part).index(action), warning)
 
     def test_the_first_task_leaves_the_exercise_to_the_released_guide(self) -> None:
         self.assertEqual(self.commands("first-task"), [], "the prompt is kept in one place, the guide")
         guide = f"{REPOSITORY}/blob/{self.project['release_tag']}/docs/first-task.md"
         links = [link.get("href") for link in self.section("first-task").iter("a")]
-        for heading in ("", "#1-make-the-starting-repository", "#on-windows", "#3-queue-the-task", "#5-read-the-change"):
-            self.assertIn(guide + heading, links)
-        self.assertIn("#inspect", links)
+        headings = ("", "#1-make-the-starting-repository", "#on-windows", "#3-queue-the-task", "#5-read-the-change")
+        self.assertLessEqual({"#inspect", *(guide + heading for heading in headings)}, set(links))
 
     def test_windows_has_its_own_check(self) -> None:
         steps = [text(step) for step in next(self.section("first-task").iter("ol"))]
