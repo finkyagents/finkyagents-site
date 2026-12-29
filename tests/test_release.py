@@ -327,7 +327,6 @@ class PageGuideTest(ReleaseTest):
         self.assertEqual(status, 1 if errors.getvalue() else 0)
         return errors.getvalue()
 
-    @unittest.skip("the check still takes a folder for a guide")
     def test_a_release_without_a_named_heading_or_file_is_refused(self) -> None:
         self.assertEqual(self.problems("v0.4.0", "docs/task.md#on-windows", "on-windows", guides_only=True), "")
         self.assertIn("v0.5.0 has no docs/task.md#on-windows", self.problems("v0.5.0", "docs/task.md#on-windows", guides_only=True))

@@ -157,7 +157,7 @@ def missing_guides(project: dict, page: str, source: Source) -> list[str]:
         commit = released_commit(repository, tag, folder, source)
         for path in named:
             file, _, anchor = path.partition("#")
-            if not mode(repository, commit, file, folder, source):
+            if mode(repository, commit, file, folder, source) not in ("100644", "100755"):
                 found.append(f"{tag} has no {file}")
             elif anchor and anchor not in anchors(repository, commit, file, source):
                 found.append(f"{tag} has no {path}")
