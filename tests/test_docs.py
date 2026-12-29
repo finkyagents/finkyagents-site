@@ -111,6 +111,49 @@ class DocsThemeTest(unittest.TestCase):
         # The theme alone hides the menu until it is needed, so the style guide shows it.
         self.assertNotIn("display: none", (CSS / "menu.css").read_text(encoding="utf-8"))
 
+    def test_the_sections_of_a_long_page_are_listed_before_it(self) -> None:
+        for base in self.sites:
+            page = self.page(base, TASK)
+            lists = re.findall(r'<details class="finky-menu finky-sections">(.*?)</details>', page, re.DOTALL)
+            self.assertEqual(len(lists), 1)
+            self.assertIn("<summary>On this page</summary>", lists[0])
+            links = re.findall(r'<a href="#([^"]+)">', lists[0])
+            self.assertEqual(links, re.findall(r'<h[2-6] id="([^"]+)"', page), "every heading, in the page's order")
+            self.assertEqual(lists[0].count("<ul>"), 3, "headings of a lower level are nested")
+            self.assertLess(page.index('class="md-header'), page.index("finky-sections"))
+            self.assertLess(page.index("finky-sections"), page.index("<article"))
+
+    def test_a_page_without_sections_has_no_control_for_them(self) -> None:
+        for name in ("index.html", "404.html"):
+            self.assertNotIn("finky-sections", self.page("/", name))
+
+    def test_the_site_s_links_are_in_the_page_once_and_open_without_the_theme_s_scripts(self) -> None:
+        for base in self.sites:
+            for name in PAGES:
+                page = self.page(base, name)
+                button = re.findall(r'<button type="button" class="finky-open" popovertarget="([^"]+)">(.*?)</button>', page, re.DOTALL)
+                self.assertEqual(len(button), 1)
+                self.assertRegex(button[0][1], r'<img [^>]*alt="FinkyAgents"[^>]*>\s*v9\.8\.7')
+                links = re.findall(rf'<div class="finky-links" id="{button[0][0]}" popover>(.*?)</div>', page, re.DOTALL)
+                self.assertEqual(len(links), 1)
+                for address in (f'href="{base}"', f'href="{base}#projects"', f'href="{base}#finkydeck"', "tree/v9.8.7"):
+                    self.assertEqual((page.count(address), links[0].count(address)), (1, 1), address)
+
+    def test_no_control_floats_over_the_text_on_a_narrow_screen(self) -> None:
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        narrow = styles.split("@media screen and (max-width: 59.984375em) {")[1].split("\n}\n")[0]
+        self.assertRegex(narrow, r"\.md-sidebar--secondary \{\s*display: none;")
+        # The way back to the top is in the row that stays at the top, beside the guide menu.
+        self.assertRegex(narrow, r"\.md-top \{\s*top: [\d.]+rem !important;\s*bottom: auto;")
+        self.assertRegex(styles, r"scroll-padding-top: [\d.]+rem;")
+
+    def test_the_style_guide_shows_the_section_list_and_the_site_s_links(self) -> None:
+        guide = (self.sites["/"] / "styleguide" / "index.html").read_text(encoding="utf-8")
+        self.assertRegex(guide, r'<details class="finky-menu">\s*<summary>On this page</summary>')
+        target = re.findall(r'class="finky-open" popovertarget="([^"]+)"', guide)
+        self.assertEqual(len(target), 1)
+        self.assertIn(f'<div class="finky-links" id="{target[0]}" popover>', guide)
+
     def test_icons_on_the_accent_colour_can_be_seen(self) -> None:
         styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
         under = re.findall(r"--md-accent-fg-color: var\((--[\w-]+)\);", styles)
