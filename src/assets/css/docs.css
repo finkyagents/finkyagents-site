@@ -15,8 +15,6 @@
 }
 
 :root {
-  color-scheme: light; /* docs have no dark version; this picks the light side of every token */
-
   --md-text-font: var(--font-sans);
   --md-code-font: var(--font-mono);
 
@@ -48,8 +46,9 @@
   --md-code-hl-string-color: color-mix(in oklch, var(--success), var(--foreground) 55%);
 
   /* The search box puts each of these inside its own colour function, next to an opacity, so they are
-     written as the channels of a token and not as a colour. */
-  --color-foreground: from var(--foreground) r g b;
+     written as the channels of a token and not as a colour. Its captions are the text colour at about half
+     strength, too pale on white: squaring the channels makes dark text darker and hardly changes light text. */
+  --color-foreground: from var(--foreground) calc(r * r / 255) calc(g * g / 255) calc(b * b / 255);
   --color-background: from var(--card) r g b;
   --color-background-subtle: from var(--muted) r g b;
   --color-backdrop: from var(--background) r g b;
@@ -74,6 +73,21 @@
     &:hover {
       color: var(--foreground);
     }
+  }
+}
+
+/* Each logo shows in one theme only. */
+.finky-bar .only-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .finky-bar .only-light {
+    display: none;
+  }
+
+  .finky-bar .only-dark {
+    display: block;
   }
 }
 
@@ -112,6 +126,14 @@
 /* The copy buttons are drawn in the renderer's faintest line colour, too pale to find. */
 .md-code__button {
   color: var(--muted-foreground);
+}
+
+/* The icons of notices keep the renderer's hues, which are too pale on their tints in the light theme. A
+   layer of the text colour over them darkens them there and lightens them in the dark one. */
+.md-typeset .admonition-title::before,
+.md-typeset summary::before,
+.md-typeset summary::after {
+  background-image: linear-gradient(color-mix(in srgb, var(--foreground), transparent 45%) 0 100%);
 }
 
 /* What takes the focus or is jumped to stops below the header. The two add up to the renderer's own

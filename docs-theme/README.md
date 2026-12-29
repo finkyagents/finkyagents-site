@@ -121,7 +121,8 @@ under `docs/` but the folders of projects that have a trusted build there.
 
 `main.html` extends the renderer's `base.html` and fills two of its blocks. No template is copied.
 
-- `extrahead`: the `noindex` tag, which the 404 page always has, `tokens.css`, `docs.css` and `menu.css`.
+- `extrahead`: the `noindex` tag, which the 404 page always has, the tag that lets the browser draw the page
+  in the visitor's theme before the stylesheets arrive, `tokens.css`, `docs.css` and `menu.css`.
 - `header`: a bar with the links to the site, the project and the release the docs were taken from,
   then the renderer's own header, through `super()`, and two `details` elements: for a browser without
   scripts, a menu of the pages, built from `nav`, and the list of the page's sections, built from
@@ -161,9 +162,11 @@ Then:
   section of the menu; they all start unfolded. On the narrow screen the menu is the theme's own
   disclosure. The pages, the page's contents, the links to the site and the other links work.
 - Images on another host do not show. Keep them in the `docs/` folder.
-- The pages are light only, whatever the visitor's system asks for, and have no switch. Images marked
-  `#only-light` and `#only-dark` both show.
-- The tints and the icons of admonitions are the renderer's own colours, not the site's.
+- The pages follow the visitor's system, as the site does: light unless it asks for dark, with no switch and
+  nothing stored. The renderer's own dark theme is not used, so images marked `#only-light` and `#only-dark`
+  both show. Images are never recoloured.
+- The tints of admonitions are the renderer's own colours, not the site's. So are their icons, with a layer of
+  the site's text colour over them.
 - The search box and most tints need a browser that knows `light-dark()` and relative colours.
 - Pages are listed in the order of their file names.
 - Mermaid diagrams are off, because the renderer loads their script from another host. For the same
