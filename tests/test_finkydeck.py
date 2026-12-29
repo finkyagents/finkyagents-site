@@ -156,6 +156,14 @@ class FinkyDeckPageTest(unittest.TestCase):
         places = [queue.index(step) for step in steps]
         self.assertEqual(places, sorted(places))
 
+    @unittest.skip("the first stage does not warn of the worker yet")
+    def test_the_first_stage_warns_of_the_worker_before_it_submits(self) -> None:
+        # A submitted task may start the worker at once, above both of the other warnings.
+        queue = text(self.stages()[0])
+        for warning in ("The worker runs as you", "it is not a sandbox", "Run only issues you have read"):
+            self.assertIn(warning, queue)
+            self.assertLess(queue.index(warning), queue.index("Add to queue"), warning)
+
     def test_the_first_task_warns_of_the_worker_before_its_steps(self) -> None:
         # The opening links here, past the limits.
         section = text(self.section("first-task"))
