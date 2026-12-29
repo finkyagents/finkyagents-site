@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import re
 import shutil
@@ -8,7 +10,7 @@ from unittest import mock
 
 import test_release
 from test_components import ROOT, Tree, build, check_site, text
-from test_release import build_docs, contents, promote_docs
+from test_release import build_docs, check_release, contents, promote_docs
 
 SITE = "https://example.org"
 # A project's page that names no guide, for docs that hold no more than their first page.
@@ -132,14 +134,15 @@ class RoutesTest(test_release.ReleaseTest):
         return [address for part in ("header", "footer") for name, address in self.links(page, part) if name == "Docs"]
 
     def check_unpinned(self, base: str) -> None:
-        """No docs, nothing that names a route of theirs, and a docs link in place that leads nowhere else."""
+        """No hosted docs and nothing that names a route of theirs: only the docs index, which leads to GitHub."""
         files = contents(self.site)
-        self.assertEqual([name for name in files if name.startswith("docs/")], [])
+        self.assertEqual([name for name in files if name.startswith("docs/")], ["docs/index.html"])
         for name, content in files.items():
             # The addresses on GitHub hold a docs folder too, but do not start with it.
-            self.assertNotRegex(content, rf"""["(>]({SITE})?{base}docs/""".encode(), name)
+            self.assertNotRegex(content, rf"""["(>]({SITE})?{base}docs/[a-z]""".encode(), name)
         for page in (name for name in files if name.endswith(".html")):
-            self.assertEqual(self.docs_links(page), ["#", "#"], page)
+            self.assertEqual(self.docs_links(page), [f"{base}docs/"] * 2, page)
+        self.assertNotIn(f"]({base}docs/", files["llms.txt"].decode())
         self.assertEqual(self.links("index.html", "section"), HERO)
         index = files["llms.txt"].decode()
         self.assertIn("- [Finkydeck documentation](https://github.com/example/sample/tree/v0.3.0/docs)\n", index)
@@ -158,6 +161,19 @@ class RoutesTest(test_release.ReleaseTest):
                 fallback = ("Guides for v0.3.0", "https://github.com/example/sample/tree/v0.3.0/docs")
                 self.assertIn(fallback, self.links("finkydeck/index.html", "main"))
                 self.assertEqual(self.links("other/index.html", "main"), [])
+
+    def test_fallbacks_alone_have_a_docs_index_and_a_site_without_docs_has_none(self) -> None:
+        offered = {"docs_start": "docs/index.md", "docs_shortcuts": ["docs/settings.md"]}
+        blob, tree = "https://github.com/example/sample/blob/v0.3.0/docs", "https://github.com/example/sample/tree/v0.3.0/docs"
+        for base in ("/", "/preview/"):
+            with self.subTest(base):
+                self.deploy(base, self.project() | offered, self.project("other", fallback=False))
+                expected = [("Start", f"{blob}/index.md"), ("Settings", f"{blob}/settings.md"), ("Guides for v0.3.0", tree)]
+                self.assertEqual(self.links("docs/index.html", "main"), expected)
+                self.assertEqual(self.headings(), ["Finkydeck · v0.3.0"])
+                files = self.deploy(base, self.project(fallback=False) | offered)
+                self.assertNotIn("docs/index.html", files)
+                self.assertEqual(self.docs_links("index.html"), ["#", "#"])
 
     def test_a_pin_routes_its_own_project_and_no_other(self) -> None:
         for base in ("/", "/preview/"):
@@ -255,7 +271,7 @@ class RoutesTest(test_release.ReleaseTest):
                     links = dict(re.findall(r"(?m)^- \[(.*)\]\((.*)\)$", files[name].decode()))
                     self.assertEqual({guide["title"]: links.get(guide["title"]) for guide in project["guides"]}, expected, name)
                 self.assertEqual(self.deploy(base, unpinned), before)
-                self.assertEqual([name for name in before if name.startswith("docs/")], [])
+                self.assertEqual([name for name in before if name.startswith("docs/")], ["docs/index.html"])
                 self.assertEqual([name for name, content in before.items() if f"{base}docs/finkydeck/".encode() in content], [])
 
     def guide_links(self) -> list[tuple[str, str]]:
@@ -332,6 +348,39 @@ class RoutesTest(test_release.ReleaseTest):
                 self.assertEqual(page.count("shortcuts"), shortcuts == ["docs/index.md"])
                 self.assertEqual(files["llms.txt"], index)
 
+    def test_a_shortcut_that_the_release_lacks_is_left_off_the_docs_index(self) -> None:
+        plain = self.project() | {"docs_start": "docs/index.md", "docs_shortcuts": ["docs/settings.md"]}
+        listed, unavailable = self.work / "projects.toml", self.work / "unavailable.json"
+        for pin in ("", "v0.3.0"):
+            with self.subTest(pin=pin):
+                # Outside docs/, so that a pinned project opens it on GitHub too.
+                project = plain | (self.project(pin=pin) if pin else {})
+                project["guides"] = [*plain["guides"], {"title": "Gone", "path": "SECURITY.md"}]
+                project["docs_shortcuts"] = ["SECURITY.md", "docs/index.md"]
+                listed.write_text(entry(project), encoding="utf-8")
+                with mock.patch.object(check_release, "ROOT", self.work), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(check_release.main(self.source, True, unavailable), 0)
+                self.assertIn("v0.3.0 has no SECURITY.md", output.getvalue())
+                build.build(self.src, listed, self.site, "/", SITE, unavailable=unavailable)
+                if pin:
+                    with mock.patch.object(build_docs, "render", test_release.render):
+                        promote_docs.promote(build.load_projects(listed, unavailable), self.site, "/", SITE, False, self.source, self.src)
+                self.assertEqual([name for name, _ in self.links("docs/index.html", "main")], ["Start", "Start", "Guides for v0.3.0"])
+
+    def test_the_command_line_build_and_promotion_leave_out_what_the_check_found(self) -> None:
+        unavailable = self.work / "unavailable.json"
+        unavailable.write_text(json.dumps({"finkydeck": ["docs/getting-started.md", "docs/first-task.md"]}), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(build.main(["--out", str(self.site), "--unavailable", str(unavailable)]), 0)
+        names = [name for name, _ in self.links("docs/index.html", "main")]
+        self.assertNotIn("Get started", names)
+        self.assertNotIn("Your first development task", names)
+        self.assertIn("Settings", names)
+        with mock.patch.object(promote_docs, "promote", return_value=[]) as promoted, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(promote_docs.main(["--site", str(self.site), "--unavailable", str(unavailable)]), 0)
+        project = next(project for project in promoted.call_args.args[0] if project["slug"] == "finkydeck")
+        self.assertNotIn("docs/first-task.md", build.offered(project))
+
     def test_docs_without_a_heading_that_the_page_names_are_not_promoted(self) -> None:
         project = self.listed()
         headings = (f"## {heading}\n" for heading in RELEASED["docs/first-task.md"][1:] if heading != "On Windows")
@@ -340,7 +389,7 @@ class RoutesTest(test_release.ReleaseTest):
         project |= self.at("v99.0.0") | {"docs_tag": "v99.0.0", "docs_commit": self.git("rev-parse", "v99.0.0")}
         with self.assertRaisesRegex(build.BuildError, "finkydeck/index.html: the hosted docs of v99.0.0 have no docs/first-task.md#on-windows"):
             self.deploy("/", project, renderer=True)
-        self.assertEqual([name for name in contents(self.site) if name.startswith("docs/")], [])
+        self.assertEqual([name for name in contents(self.site) if name.startswith("docs/")], ["docs/index.html"])
         self.assertTrue(all("/blob/v99.0.0/" in address for _, address in self.guide_links()))
 
     def test_removing_one_of_two_pins_keeps_the_other(self) -> None:

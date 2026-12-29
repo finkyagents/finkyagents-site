@@ -75,9 +75,11 @@ class SiteTest(unittest.TestCase):
                 page.write_text(page.read_text(encoding="utf-8").replace(f"{build.NOINDEX}\n", ""), encoding="utf-8")
             for base, noindex in (("/", False), ("/", True), ("/preview/", True), ("/preview/", False)):
                 with self.subTest(offered=offered, base=base, noindex=noindex):
-                    listed = offered if base == "/" and not noindex else []
-                    self.assertEqual(self.build(base, noindex), sorted(f"{HOST}/{PUBLIC[name]}" for name in listed))
-                    self.assertEqual(self.kept_out(), {*NEVER_INDEXED, *PUBLIC} - {*listed})
+                    # The docs index asks for nothing of its own, so it is offered whenever the site may be.
+                    paths = PUBLIC | {"docs/index.html": "docs/"}
+                    listed = [*offered, "docs/index.html"] if base == "/" and not noindex else []
+                    self.assertEqual(self.build(base, noindex), sorted(f"{HOST}/{paths[name]}" for name in listed))
+                    self.assertEqual(self.kept_out(), {*NEVER_INDEXED, *paths} - {*listed})
 
 
 class Answers(BaseHTTPRequestHandler):

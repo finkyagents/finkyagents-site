@@ -309,7 +309,7 @@ class RenderedPromotionTest(ReleaseTest):
 class PageGuideTest(ReleaseTest):
     """The guides a project's page names must be in the release it describes, whatever the hosted docs hold."""
 
-    def problems(self, tag: str, path: str, *anchors: str, text: str = "# Task\n", guides_only: bool = False) -> str:
+    def problems(self, tag: str, path: str, *anchors: str, text: str = "# Task\n", guides_only: bool = False, offered: dict | None = None) -> str:
         """What the check says of a page naming the guide, when GitHub renders `text`, docs/task.md, with these anchors."""
         commit = self.commit(f"{text}<!-- {tag} -->\n", "docs/task.md")
         rendered = "".join(f'<a id="user-content-{anchor}" class="anchor" href="#{anchor}"></a>' for anchor in anchors)
@@ -319,7 +319,7 @@ class PageGuideTest(ReleaseTest):
         page.write_text(PAGE.format(f'<a href="{{{{ guide {path} }}}}">Guide</a>'), encoding="utf-8")
         self.git("tag", tag)
         self.publish(tag)
-        entry = "".join(f"{key} = {json.dumps(value)}\n" for key, value in self.fallback(tag).items())
+        entry = "".join(f"{key} = {json.dumps(value)}\n".replace('": ', '" = ') for key, value in (self.fallback(tag) | (offered or {})).items())
         (self.work / "projects.toml").write_text(f"[[project]]\n{entry}", encoding="utf-8")
         del self.answers[f"/example/sample/tree/{tag}/docs"]
         errors = io.StringIO()
@@ -341,17 +341,24 @@ class PageGuideTest(ReleaseTest):
         self.assertNotIn("has no", self.problems("v0.4.0", "docs/task.md#on-windows", "on-windows", text=shown))
         self.assertIn("has no", self.problems("v0.5.0", "docs/task.md#on-windows", text="####### On Windows\n"))
 
-    def test_a_shortcut_that_the_docs_index_opens_on_github_must_be_in_the_release_of_the_docs(self) -> None:
+    def test_a_shortcut_that_github_lacks_is_noted_as_unavailable_and_fails_nothing(self) -> None:
         offered = {"docs_start": "docs/index.md", "docs_shortcuts": ["docs/gone.md", "README.md"]}
         for project, expected in (
-            (self.fallback() | offered, ["sample: release_tag: v0.3.0 has no docs/gone.md", "sample: release_tag: v0.3.0 has no README.md"]),
+            (self.fallback() | offered, {"sample": ["docs/gone.md", "README.md"]}),
             # The build looks for the others in the hosted docs, and leaves out what is not there.
-            (self.fallback("v0.9.0") | self.pin() | offered, ["sample: docs_tag: v0.3.0 has no README.md"]),
+            (self.fallback("v0.9.0") | self.pin() | offered, {"sample": ["README.md"]}),
             # Without docs of either kind the project is not on the index.
-            ({key: value for key, value in self.fallback().items() if key != "docs_fallback"} | offered, []),
+            ({key: value for key, value in self.fallback().items() if key != "docs_fallback"} | offered, {}),
         ):
             with self.subTest(expected):
-                self.assertEqual(check_release.check_pages([project], self.src, self.source), expected)
+                unavailable: dict[str, list[str]] = {}
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(check_release.check_pages([project], self.src, self.source, unavailable), [])
+                self.assertEqual(unavailable, expected)
+
+    def test_a_missing_guide_that_the_page_names_fails_even_when_the_docs_index_offers_it(self) -> None:
+        errors = self.problems("v0.4.0", "docs/gone.md", guides_only=True, offered={"guides": [{"title": "Gone", "path": "docs/gone.md"}], "docs_start": "docs/gone.md"})
+        self.assertIn("v0.4.0 has no docs/gone.md", errors)
 
 
 class PromotionTest(ReleaseTest):
@@ -475,7 +482,7 @@ class PromotionTest(ReleaseTest):
 
     def test_the_deploy_promotes_before_it_uploads(self) -> None:
         workflow = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
-        steps = ["scripts/check_release.py --guides", "scripts/build.py --noindex", "scripts/promote_docs.py --noindex", "actions/upload-pages-artifact", "needs: build", "actions/deploy-pages"]
+        steps = ["scripts/check_release.py --guides --unavailable", "scripts/build.py --noindex --unavailable", "scripts/promote_docs.py --noindex --unavailable", "actions/upload-pages-artifact", "needs: build", "actions/deploy-pages"]
         self.assertEqual(sorted(steps, key=workflow.index), steps)
         self.assertNotIn("continue-on-error", workflow)
 

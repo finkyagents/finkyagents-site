@@ -336,6 +336,7 @@ class ProjectPageTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.site = Site(folder.name)
         self.site.write("src/partials/docs-link.html", '<a href="{{ docs_url }}">Guides {{ release_tag }}</a>\n')
+        self.site.write("src/partials/docs-entry.html", "")
         self.site.write("src/partials/project-card.html", CARD.replace("<h3>", "{{ logo }}<h3>"))
 
     def page(self, body: str, base: str = "/") -> str:
