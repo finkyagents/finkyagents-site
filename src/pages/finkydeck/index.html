@@ -64,6 +64,7 @@
             <p><strong>Add rate limiting to the public API</strong></p>
             <p class="example-quiet">app · Development · made-up data</p>
           </div>
+          <p>Enter that as <strong>Title</strong>. Under <strong>What should the agent do?</strong>, write what you want, such as: “Limit how often one client may call the public API. Answer 429 with Retry-After.” Then press <strong>Add to queue</strong>.</p>
           <p>Each task works in its own git worktree, <code>.claude/worktrees/deck-&lt;id&gt;</code>, on a branch of its own. Your branch stays as you left it.</p>
           <p><a href="#first-task">Your first task</a></p>
         </li>
@@ -133,6 +134,7 @@
     <div class="container stack">
       <h2 id="first-task">Your first task</h2>
       <p>You ask an agent for three more test cases in a small repository of your own, and check what comes back. The full guide has the starting files, the prompt and what to expect: <a href="{{ guide docs/first-task.md }}">Your first development task</a>.</p>
+      <p>The worker runs as you. Its worktree keeps the change apart from your files, but it is not a sandbox. Run only issues you have read.</p>
       <ol class="steps">
         <li>Open FinkyDeck in the Activity Bar and press <strong>Start the deck</strong>. If FinkyDeck is not there, VS Code does not trust the open folder yet.</li>
         <li>Make the <a href="{{ guide docs/first-task.md#1-make-the-starting-repository }}">starting repository</a>, push it to your GitHub account and open its folder in VS Code. Run <strong>FinkyDeck: Add workspace folder as project</strong>, then do what <strong>Setup</strong> in the sidebar lists.</li>

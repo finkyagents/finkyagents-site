@@ -144,7 +144,6 @@ class FinkyDeckPageTest(unittest.TestCase):
         first = text(self.section("first-task"))
         self.assertLess(first.index("On Windows leave it empty"), first.index("Add to queue"))
 
-    @unittest.skip("the page does not have this yet")
     def test_the_first_stage_enters_the_example_and_submits_it(self) -> None:
         queue = text(self.stages()[0])
         steps = (
@@ -157,7 +156,6 @@ class FinkyDeckPageTest(unittest.TestCase):
         places = [queue.index(step) for step in steps]
         self.assertEqual(places, sorted(places))
 
-    @unittest.skip("the page does not have this yet")
     def test_the_first_task_warns_of_the_worker_before_its_steps(self) -> None:
         # The opening links here, past the limits.
         section = text(self.section("first-task"))
