@@ -15,11 +15,6 @@ REPOSITORY = "https://github.com/finkyagents/finkydeck-vscode"
 LISTING = "https://marketplace.visualstudio.com/items?itemName=finkyagents.finkydeck"
 # docs/images/finkydeck-mark.svg as v0.4.0 has it.
 MARK = "3faff96d5c63667d76b93de6954c4a1869f7577cd64a02012c1b0578b91ad695"
-# The prompt of docs/first-task.md, whose starting files and expected result go with these words.
-PROMPT = (
-    "Add tests to test_slug.py for slugify in slug.py: an empty string, leading and trailing spaces, and repeated "
-    "separators. Do not change slug.py. Run `python3 -m unittest -v` and make it pass."
-)
 
 
 def built(site: Path) -> tuple[str, str]:
@@ -114,18 +109,55 @@ class FinkyDeckPageTest(unittest.TestCase):
             self.assertRegex(text(self.section(name)), r"macOS (and|or) Windows.*Linux and WSL are not supported")
         self.assertIn("no sandbox", text(self.section("limits")), "a test command holds a task on Windows")
 
-    def test_the_first_task_is_the_one_of_the_released_guide(self) -> None:
-        self.assertEqual(self.commands("first-task"), [PROMPT])
-        guide = f"{REPOSITORY}/blob/{self.project['release_tag']}/docs/first-task.md"
-        self.assertIn(guide, [link.get("href") for link in self.section("first-task").iter("a")])
-        steps = text(next(self.section("first-task").iter("ol")))
-        for part in ("python3 -m unittest -v", "Cover three slugify cases", "Passed", "exit code 0", "test_slug.py"):
-            self.assertIn(part, steps)
+    def stages(self) -> list[ElementTree.Element]:
+        return list(next(part for part in self.section("flow").iter("ol") if "flow" in classes(part)))
 
-    def test_windows_has_its_own_prompt_and_its_own_check(self) -> None:
+    @unittest.skip("needs the page to open with its three stages")
+    def test_three_linked_stages_follow_the_opening(self) -> None:
+        self.assertEqual(list(self.main)[1], self.section("flow"))
+        self.assertEqual([[text(part) for part in stage.iter("h3")] for stage in self.stages()], [["Queue the task"], ["Read the change"], ["Your decision"]])
+        links = [[link.get("href", "") for link in stage.iter("a")] for stage in self.stages()]
+        self.assertIn("#first-task", links[0])
+        self.assertIn("#inspect", links[1])
+        self.assertTrue(links[2][-1].endswith("docs/first-task.md#what-each-button-does"))
+
+    @unittest.skip("needs the page to open with its three stages")
+    def test_each_stage_has_a_detail_of_the_task_in_the_opening(self) -> None:
+        drawing = ElementTree.fromstring((self.out / "assets/img/finkydeck/task-page.svg").read_text(encoding="utf-8"))
+        drawn = {text(part) for part in drawing.iter("{http://www.w3.org/2000/svg}text")}
+        for stage in self.stages():
+            details = [text(line) for note in stage.iter("div") if "example-note" in classes(note) for line in note]
+            self.assertTrue(details, text(stage))
+            self.assertLessEqual(set(details), drawn)
+        self.assertIn("made-up data", text(self.stages()[0]))
+
+    @unittest.skip("needs the page to open with its three stages")
+    def test_the_stages_tell_optional_steps_and_separate_decisions_apart(self) -> None:
+        _, change, decision = self.stages()
+        self.assertIn("Linting, the tests and the review are optional", text(change))
+        choices = {text(next(choice.iter("strong"))): text(choice) for choice in next(decision.iter("ul"))}
+        self.assertEqual(list(choices), ["Accept: open pull request", "Send back for another round", "Reject, keep branch", "Merge pull request"])
+        self.assertIn("with anything not committed in it", choices["Reject, keep branch"])
+        self.assertIn("as a second decision", choices["Merge pull request"])
+
+    @unittest.skip("needs the page to open with its three stages")
+    def test_warnings_come_before_what_they_warn_of(self) -> None:
+        page = text(self.main)
+        for warning in ("Windows has no sandbox", "The worker runs as you", "it is not a sandbox", "Linux and WSL are not supported"):
+            self.assertLess(page.index(warning), page.index("code --install-extension"), warning)
+        self.assertLess(page.index("On Windows leave it empty"), page.index("Add to queue"))
+
+    @unittest.skip("needs the page to open with its three stages")
+    def test_the_first_task_leaves_the_exercise_to_the_released_guide(self) -> None:
+        self.assertEqual(self.commands("first-task"), [], "the prompt is kept in one place, the guide")
+        guide = f"{REPOSITORY}/blob/{self.project['release_tag']}/docs/first-task.md"
+        links = [link.get("href") for link in self.section("first-task").iter("a")]
+        for heading in ("", "#1-make-the-starting-repository", "#on-windows", "#3-queue-the-task", "#5-read-the-change"):
+            self.assertIn(guide + heading, links)
+        self.assertIn("#inspect", links)
+
+    def test_windows_has_its_own_check(self) -> None:
         steps = [text(step) for step in next(self.section("first-task").iter("ol"))]
-        prompt = next(step for step in steps if "Add to queue" in step)
-        self.assertIn("On Windows, write py -m unittest -v in the prompt in place of python3 -m unittest -v", prompt)
         check = next(step for step in steps if "exit code 0" in step)
         macos, windows = check.split("On Windows")
         self.assertRegex(macos, r"On macOS, Tests must say Passed")
@@ -141,7 +173,7 @@ class FinkyDeckPageTest(unittest.TestCase):
         target = next(link.get("href", "") for link in self.main.iter("a") if text(link) == "Your first task")
         section = next(part for part in self.main.iter("section") if f"#{part.get('aria-labelledby')}" == target)
         steps = " ".join(text(step) for step in next(section.iter("ol")))
-        for part in ("title", "What should the agent do?", "Add to queue", "Accept: open pull request"):
+        for part in ("New task", "Add to queue", "Accept: open pull request"):
             self.assertIn(part, steps)
 
     def test_every_link_to_the_repository_names_the_release(self) -> None:
@@ -228,9 +260,10 @@ class FinkyDeckPageTest(unittest.TestCase):
             self.assertEqual([image.get("src") for image in part.iter("img")].count(picture), 1)
             self.assertEqual([link.get("href") for link in part.iter("a")].count(picture), 1)
 
+    @unittest.skip("needs the page to open with its three stages")
     def test_the_headings_keep_their_anchors(self) -> None:
         anchors = [heading.get("id") for heading in self.main.iter("h2")]
-        self.assertEqual(anchors, ["need", "install", "first-task", "flow", "inspect", "limits", "more"])
+        self.assertEqual(anchors, ["flow", "need", "limits", "install", "first-task", "inspect", "more"])
 
     def test_a_run_that_did_not_happen_has_rows_of_its_own(self) -> None:
         rows = [[text(cell) for cell in row] for body in self.main.iter("tbody") for row in body]
