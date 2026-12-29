@@ -162,6 +162,13 @@ class DocsThemeTest(unittest.TestCase):
         self.assertRegex(self.media(NARROW), r"\.md-main > \.md-top \{\s*display: none;")
         self.assertRegex(self.media("print, (min-width: 60em)"), r"\.finky-top > \.md-top[^{}]*\{\s*display: none;")
 
+    def test_focus_in_the_header_row_leaves_the_page_where_it_is(self) -> None:
+        # The room kept for the row must not apply to what is in it, or the browser scrolls to the top.
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        padding = re.findall(r"scroll-padding-top: ([\d.]+rem);", styles)
+        self.assertEqual(len(padding), 1)
+        self.assertIn(f".finky-top * {{\n    scroll-margin-top: -{padding[0]};", self.media(NARROW))
+
     def test_a_phone_has_one_header_row_that_stays_at_the_top(self) -> None:
         narrow = self.media(NARROW)
         row = re.findall(r"\n  \.finky-top \{([^{}]*)\}", narrow)
