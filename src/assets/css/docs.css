@@ -55,11 +55,13 @@
   --color-backdrop: from var(--background) r g b;
 }
 
+/* On a wide screen the bar and the renderer's header are two rows, and the header alone stays at the
+   top: the box around both must not hold it. */
+.finky-top {
+  display: contents;
+}
+
 .finky-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 0.8rem;
   box-sizing: border-box;
   width: 100%;
   padding: 0.3rem 0.8rem;
@@ -67,23 +69,34 @@
   font-weight: 500;
 
   a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.2rem;
     color: var(--muted-foreground);
 
     &:hover {
       color: var(--foreground);
     }
   }
+}
+
+/* Where there is room, the links stand in the bar and nothing has to be opened. */
+@media print, (min-width: 60em) {
+  .finky-bar .finky-open,
+  .finky-menu.finky-sections {
+    display: none;
+  }
+
+  .finky-bar .finky-links {
+    position: static;
+    display: flex;
+    gap: 0.8rem;
+    width: auto;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+    border: 0;
+  }
 
   .finky-logo {
     margin-inline-end: auto;
-  }
-
-  img {
-    width: auto;
-    height: 1.2rem;
   }
 }
 
@@ -98,13 +111,17 @@
   color: var(--muted-foreground);
 }
 
-/* On a narrow screen the page's contents are a closed box whose links still take focus: open it then. */
-.md-sidebar--secondary .md-sidebar__inner:focus-within {
-  opacity: 1;
-  pointer-events: auto;
+/* What takes the focus or is jumped to stops below the header. The two add up to the renderer's own
+   distance above a heading. */
+html {
+  scroll-padding-top: 2.8rem;
 }
 
-/* The menu of a page without scripts; menu.css has its look. */
+.md-typeset :target {
+  --md-scroll-margin: 0.8rem;
+}
+
+/* The menu of a page without scripts and the list of a page's sections; menu.css has their look. */
 .finky-menu {
   display: none;
   padding: 0.3rem 0.8rem 0; /* room for the summary's focus ring under the header */
@@ -121,5 +138,65 @@
 
   .finky-menu {
     display: block;
+  }
+}
+
+/* On a phone the bar and the header share one row, which stays at the top. Nothing else floats: the
+   page's sections are listed above it, and the way back to the top is in the row. */
+@media screen and (max-width: 59.984375em) {
+  .finky-top {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    display: flex;
+    reading-flow: flex-visual; /* the Tab key follows the row, where the browser can */
+    background: var(--background);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .finky-top .md-header {
+    position: static;
+    flex: 1;
+    min-width: 0;
+    box-shadow: none;
+  }
+
+  .finky-bar {
+    order: 1;
+    align-self: center;
+    width: auto;
+    padding: 0 0.6rem 0 0;
+    margin: 0;
+  }
+
+  /* The button fills the row's height, so a ring around it would be cut off. */
+  .finky-top .finky-open:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .finky-links {
+    inset: 2.6rem 0.4rem auto auto;
+    margin: 0;
+    font-size: 0.7rem;
+  }
+
+  .md-sidebar--secondary {
+    display: none;
+  }
+
+  [dir] .md-top {
+    top: 0.2rem !important;
+    bottom: auto;
+    left: 2.6rem;
+    z-index: 4;
+    padding: 0.55rem;
+    margin: 0;
+    font-size: 0; /* the arrow alone; its words are still its name */
+    box-shadow: none;
+    transform: none;
+  }
+
+  body:has(.md-top:not([hidden])) .md-header__title {
+    margin-left: 2.4rem;
   }
 }

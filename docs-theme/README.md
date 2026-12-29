@@ -7,8 +7,8 @@ Markdown and raster images, and an `index.md` the docs start on. It holds no ren
 |---|---|
 | `zensical.toml` | The configuration of [Zensical](https://zensical.org/), the renderer. `scripts/build_docs.py` fills in the `{{ marked }}` values for one project. |
 | `overrides/main.html` | The one template the site overrides. |
-| `../src/assets/css/docs.css` | The colours of `tokens.css` and the site's fonts on the renderer's `--md-*` variables, the site's bar, where the menu without scripts shows, and a fix to focus. |
-| `../src/assets/css/menu.css` | The look of that menu, which `/styleguide/` shows too. |
+| `../src/assets/css/docs.css` | The colours of `tokens.css` and the site's fonts on the renderer's `--md-*` variables, the site's bar, the one row that a phone gets, where the disclosures show, and fixes to focus. |
+| `../src/assets/css/menu.css` | The look of the disclosures: the menu without scripts, the list of a page's sections and the links to the site. `/styleguide/` shows them too. |
 
 ## Try it
 
@@ -123,10 +123,18 @@ under `docs/` but the folders of projects that have a trusted build there.
 
 - `extrahead`: the `noindex` tag, which the 404 page always has, `tokens.css`, `docs.css` and `menu.css`.
 - `header`: a bar with the links to the site, the project and the release the docs were taken from,
-  then the renderer's own header, through `super()`, and, for a browser without scripts, a menu of
-  the pages: a `details` element built from `nav`.
+  then the renderer's own header, through `super()`, and two `details` elements: for a browser without
+  scripts, a menu of the pages, built from `nav`, and the list of the page's sections, built from
+  `page.toc`. A page without sections has no list.
 
-It uses `nav`, `page.canonical_url`, `config.site_name` and the values under `[project.extra]` in `zensical.toml`.
+Below 60em, where the renderer hides the page's contents behind a floating button, `docs.css` puts the bar
+and the header in one row that stays at the top. The bar's links are a popover there, which opens and closes
+without scripts; its button shows the release. The section list takes the place of the floating button, and the
+button back to the top moves into the row, so nothing lies over the text. From 60em on, the bar shows its links,
+and the section list is hidden because the renderer's own stands beside the text.
+
+It uses `nav`, `page.toc`, `page.canonical_url`, the renderer's `partials/language.html` for the list's title,
+`config.site_name` and the values under `[project.extra]` in `zensical.toml`.
 
 ## Moving to another version of the renderer
 
@@ -137,14 +145,14 @@ Then:
 1. Run `sh scripts/check.sh`. The tests fail when a block, a class or a variable the theme uses is gone,
    and when the search box inserts another style rule than `STYLE` names.
 2. Build the sample docs and open them at 1440×900 and 390×844, in both themes, with scripts on and
-   off, and read the console: the content policy may refuse only the image on another host. Use the search, the copy button and, on the narrow screen, the menu, and go through the page
-   with the Tab key.
+   off, and read the console: the content policy may refuse only the image on another host. Use the search, the copy button and, on the narrow screen, the menu, the section list, the links behind
+   the release and the button back to the top, and go through the page with the Tab key.
 
 ## Limits of the renderer
 
 - With scripts off there is no search and no copy button. On the wide screen the keyboard cannot fold a
   section of the menu; they all start unfolded. On the narrow screen the menu is the theme's own
-  disclosure. The pages, the page's contents and the links work.
+  disclosure. The pages, the page's contents, the links to the site and the other links work.
 - Images on another host do not show. Keep them in the `docs/` folder.
 - The pages are light only, whatever the visitor's system asks for, and have no switch. Images marked
   `#only-light` and `#only-dark` both show.
