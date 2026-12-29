@@ -79,6 +79,9 @@ class ReleaseTest(unittest.TestCase):
             def do_GET(self) -> None:
                 asked.append((self.path, self.headers.get("Authorization")))
                 status, body = answers.get(self.path, (404, "{}"))
+                # Without this header GitHub describes a file and does not render it.
+                if "/contents/" in self.path and self.headers["Accept"] != "application/vnd.github.html+json":
+                    body = "{}"
                 self.send_response(status)
                 if status == 301:
                     self.send_header("Location", body)
@@ -283,6 +286,18 @@ class RenderedPromotionTest(ReleaseTest):
             self.assertNotIn("Added later", index, name)
             self.assertIn("- [Setup](/docs/finkydeck/setup/)", index, name)
 
+    def test_a_page_cannot_link_a_readme_that_an_index_shadows(self) -> None:
+        (self.repository / "docs" / "setup").mkdir()
+        self.commit("# Readme\n", "docs/setup/README.md")
+        self.commit("# Setup\n", "docs/setup/index.md")
+        project = self.release("# Guides\n")
+        project["guides"].append({"title": "Readme", "path": "docs/setup/README.md"})
+        page = self.src / "pages" / "finkydeck" / "index.html"
+        page.parent.mkdir()
+        page.write_text(PAGE.format('<a href="{{ guide docs/setup/README.md }}">Readme</a>'), encoding="utf-8")
+        with self.assertRaisesRegex(build.BuildError, "the hosted docs of v0.3.0 have no docs/setup/README.md"):
+            self.publish_docs(project)
+
     def test_the_sitemap_is_the_site_s_own_and_a_comment_keeps_no_guide_out_of_it(self) -> None:
         for noindex in (True, False):
             with self.subTest(noindex=noindex):
@@ -297,64 +312,38 @@ class RenderedPromotionTest(ReleaseTest):
 class PageGuideTest(ReleaseTest):
     """The guides a project's page names must be in the release it describes, whatever the hosted docs hold."""
 
-    def problems(self, tag: str, path: str, hosted: bool = False) -> str:
-        """What the release check says of a page that names the guide, with docs still pinned to 0.3.0, or with
-        `hosted`, to the release itself."""
+    def problems(self, tag: str, path: str, *anchors: str, text: str = "# Task\n", guides_only: bool = False) -> str:
+        """What the release check says of a page that names the guide, when the release has `text` as docs/task.md
+        and GitHub renders it with headings under these anchors."""
+        commit = self.commit(f"{text}<!-- {tag} -->\n", "docs/task.md")
+        rendered = "".join(f'<a id="user-content-{anchor}" class="anchor" href="#{anchor}"></a>' for anchor in anchors)
+        self.answers[f"/repos/example/sample/contents/docs/task.md?ref={commit}"] = (200, rendered)
         page = self.src / "pages" / "sample" / "index.html"
         page.parent.mkdir(exist_ok=True)
         page.write_text(PAGE.format(f'<a href="{{{{ guide {path} }}}}">Guide</a>'), encoding="utf-8")
         self.git("tag", tag)
         self.publish(tag)
-        pinned, commit = (tag, self.git("rev-parse", tag)) if hosted else ("v0.3.0", self.first)
-        project = {**self.fallback(tag), "docs_tag": pinned, "docs_commit": commit}
-        entry = "".join(f"{key} = {json.dumps(value)}\n" for key, value in project.items())
+        entry = "".join(f"{key} = {json.dumps(value)}\n" for key, value in self.fallback(tag).items())
         (self.work / "projects.toml").write_text(f"[[project]]\n{entry}", encoding="utf-8")
+        del self.answers[f"/example/sample/tree/{tag}/docs"]
         errors = io.StringIO()
         with mock.patch.object(check_release, "ROOT", self.work), contextlib.redirect_stderr(errors), contextlib.redirect_stdout(io.StringIO()):
-            status = check_release.main(self.source)
+            status = check_release.main(self.source, guides_only)
         self.assertEqual(status, 1 if errors.getvalue() else 0)
         return errors.getvalue()
 
-    def test_a_newer_release_without_a_named_heading_or_file_is_refused(self) -> None:
-        self.commit("# Task\n\n## On Windows\n", "docs/task.md")
-        self.assertEqual(self.problems("v0.4.0", "docs/task.md#on-windows"), "")
-        self.commit("# Task\n", "docs/task.md")
-        self.assertIn("sample: release_tag: v0.5.0 has no docs/task.md#on-windows", self.problems("v0.5.0", "docs/task.md#on-windows"))
-        self.commit(None, "docs/task.md")
-        self.assertIn("sample: release_tag: v0.6.0 has no docs/task.md", self.problems("v0.6.0", "docs/task.md"))
+    def test_a_release_without_a_named_heading_or_file_is_refused(self) -> None:
+        self.assertEqual(self.problems("v0.4.0", "docs/task.md#on-windows", "on-windows", guides_only=True), "")
+        self.assertIn("v0.5.0 has no docs/task.md#on-windows", self.problems("v0.5.0", "docs/task.md#on-windows", guides_only=True))
+        self.assertIn("v0.6.0 has no docs/gone.md", self.problems("v0.6.0", "docs/gone.md", guides_only=True))
 
-    def test_a_readme_beside_an_index_has_no_page_of_its_own(self) -> None:
-        self.commit("# Readme\n", "docs/README.md")
-        self.assertIn("docs/README.md is not rendered beside index.md", self.problems("v0.4.0", "docs/README.md", hosted=True))
+    def test_headings_are_the_ones_that_github_renders(self) -> None:
+        shown = "  ## On [Windows](other.md)\n"
+        self.assertNotIn("has no", self.problems("v0.4.0", "docs/task.md#on-windows", "on-windows", text=shown))
+        self.assertIn("has no", self.problems("v0.5.0", "docs/task.md#on-windows", text="####### On Windows\n"))
 
-    def test_a_readme_beside_an_index_is_read_on_github_when_the_docs_are_of_another_release(self) -> None:
-        self.commit("# Readme\n", "docs/README.md")
-        self.assertEqual(self.problems("v0.4.0", "docs/README.md"), "")
-
-    def test_a_heading_that_is_commented_out_is_refused(self) -> None:
-        hidden = ("<!--\n## On Windows\n-->\n", "<!--\n## On Windows\n", "Text <!--\nOn Windows\n--> more.\n")
-        for minor, text in enumerate(hidden, start=4):
-            with self.subTest(text):
-                self.commit(f"# Task\n\n{text}", "docs/task.md")
-                self.assertIn("has no docs/task.md#on-windows", self.problems(f"v0.{minor}.0", "docs/task.md#on-windows"))
-
-    def test_a_heading_after_text_that_only_looks_like_a_comment_is_found(self) -> None:
-        shown = ("Write `<!--` to hide text.\n", "```\n<!--\n```\n", "<!-- ## Old -->\n", "An <!-- arrow.\n")
-        text = "\n".join(("# Task\n", *shown, "## On Windows <!-- kept -->\n"))
-        self.commit(text, "docs/task.md")
-        self.assertEqual(self.problems("v0.4.0", "docs/task.md#on-windows"), "")
-
-    def test_an_underlined_heading_is_found(self) -> None:
-        self.commit("---\ntitle: Task\n---\n\nTask\n====\n\nOn\nWindows\n-------\n\n## Notes\n\nNotes\n---\n", "docs/task.md")
-        for minor, anchor in enumerate(("task", "on-windows", "notes-1"), start=4):
-            with self.subTest(anchor):
-                self.assertEqual(self.problems(f"v0.{minor}.0", f"docs/task.md#{anchor}"), "")
-
-    def test_a_rule_or_an_underlined_list_item_is_no_heading(self) -> None:
-        self.commit("---\ntitle: Task\n---\n\n# Task\n\n- Item\nmore\n---\n\n> Quote\n---\n\nText\n\n---\n", "docs/task.md")
-        for minor, anchor in enumerate(("title-task", "more", "quote", "text"), start=4):
-            with self.subTest(anchor):
-                self.assertIn("has no", self.problems(f"v0.{minor}.0", f"docs/task.md#{anchor}"))
+    def test_only_the_guides_can_be_asked_about(self) -> None:
+        self.assertIn("docs_fallback", self.problems("v0.4.0", "docs/task.md"))
 
 
 class PromotionTest(ReleaseTest):
@@ -478,7 +467,7 @@ class PromotionTest(ReleaseTest):
 
     def test_the_deploy_promotes_before_it_uploads(self) -> None:
         workflow = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
-        steps = ["scripts/build.py --noindex", "scripts/promote_docs.py --noindex", "actions/upload-pages-artifact", "needs: build", "actions/deploy-pages"]
+        steps = ["scripts/check_release.py --guides", "scripts/build.py --noindex", "scripts/promote_docs.py --noindex", "actions/upload-pages-artifact", "needs: build", "actions/deploy-pages"]
         self.assertEqual(sorted(steps, key=workflow.index), steps)
         self.assertNotIn("continue-on-error", workflow)
 
