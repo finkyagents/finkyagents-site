@@ -258,7 +258,6 @@ class RenderedPromotionTest(ReleaseTest):
             self.assertEqual(contents(self.work / "built"), before)
 
 
-    @unittest.skip("llms.txt does not link a nested README as its folder's page yet")
     def test_a_nested_readme_is_linked_as_its_folder_s_page(self) -> None:
         (self.repository / "docs" / "setup").mkdir()
         self.commit("# Setup\n\n## Requirements\n", "docs/setup/README.md")
@@ -281,7 +280,6 @@ class RenderedPromotionTest(ReleaseTest):
                 self.assertEqual("<loc>https://example.org/docs/finkydeck/</loc>" in listed, not noindex)
 
 
-@unittest.skip("the release check does not read a page's guides yet")
 class PageGuideTest(ReleaseTest):
     """The guides a project's page names must be in the release it describes, whatever the hosted docs hold."""
 

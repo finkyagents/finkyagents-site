@@ -29,7 +29,7 @@ SUMMARY = "We build tools we need ourselves, and publish them for anyone to use.
 def hosted_route(slug: str, path: str) -> str:
     """Where the docs renderer puts a Markdown file of the project's docs/ folder, from the site's root."""
     page = PurePosixPath(path.removeprefix("docs/"))
-    folder = page.parent if page.name == "index.md" else page.with_suffix("")
+    folder = page.parent if page.name in ("index.md", "README.md") else page.with_suffix("")
     return PurePosixPath("docs", slug, folder).as_posix() + "/"
 
 

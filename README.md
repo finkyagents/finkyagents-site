@@ -31,7 +31,7 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `scripts/build_docs.py` | Renders one project's docs into a built site. A preview tool: the deploy does not use it. |
 | `scripts/check_docs.py` | Compares rendered docs with what the renderer writes on its own, and writes their content policy. The scripts that render docs and `check_site.py` call it. |
 | `scripts/stage_docs.py` | Renders the docs of each pinned project from its release's commit into `_staging/`, outside the site. |
-| `scripts/check_release.py` | Checks each docs pin and `docs_fallback` against the project's release, signed out. CI runs it. |
+| `scripts/check_release.py` | Checks each docs pin, `docs_fallback` and guide that a page names against the project's release, signed out. CI runs it. |
 | `scripts/track_releases.py` | Compares the projects with their public releases, and proposes a newer one in a pull request. See [Release updates](#release-updates). |
 | `scripts/promote_docs.py` | Puts the docs of the pinned projects into the built site once all of them are verified. CI and the deploy run it; with no pin it does nothing. |
 | `scripts/check_live.py` | Checks the deployed sitemap, its pages and share images, signed out. Run by hand after a deploy. |
@@ -232,8 +232,8 @@ writes the address. The page describes `release_tag`, so its guides are always t
 | At another release, or none | On GitHub at `release_tag`, with the heading | On GitHub at `release_tag` |
 
 The build refuses a file that the project's `guides` do not name, and `promote_docs.py` refuses hosted docs that lack
-the page or the heading. A heading on GitHub is not checked: step 7 of
-[Moving a project to a new release](#moving-a-project-to-a-new-release) opens those links.
+the page or the heading. `check_release.py`, which CI runs, refuses a file or heading that a page names and
+`release_tag` lacks, so a link to GitHub opens it too.
 
 The rest follows each project's own pin. With one, the docs link of its page leads to `/docs/<slug>/`, and
 its guides in `/llms.txt` and `/docs/<slug>/llms.txt` lead there too, and both list every other page of its

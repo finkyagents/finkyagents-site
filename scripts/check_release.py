@@ -7,6 +7,7 @@ its tag exists, and no branch has a name that the address of the docs folder cou
 
     docs_tag, docs_commit   the tag leads to that commit, and the commit holds docs/index.md
     docs_fallback           the tag's commit holds a docs folder, and the address itself answers
+    release_tag             its commit holds each file and heading that the project's page names with a guide
 
 Everything is asked signed out, as a visitor would. A redirect is refused: it means that the repository
 was renamed or moved, and the entry no longer names it.
@@ -16,14 +17,16 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import sys
 import tempfile
 import urllib.error
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from build import ROOT, BuildError, load_projects
+from build import FIELD, ROOT, BuildError, load_projects
 from stage_docs import git
 
 # What GitHub's API says of a release whose tag and files can no longer change.
@@ -105,10 +108,14 @@ def released_commit(repository: str, tag: str, folder: Path, source: Source) -> 
     return tag_commit(repository, tag, folder, source)
 
 
-def mode(repository: str, commit: str, path: str, folder: Path, source: Source) -> str:
-    """The mode Git keeps for the path in that commit, or nothing when the commit has no such path."""
+def fetch(repository: str, commit: str, folder: Path, source: Source) -> None:
     git(folder, "init", "--quiet", "--bare")
     git(folder, "fetch", "--quiet", "--no-tags", "--depth", "1", f"{source.git}{repository}.git", commit)
+
+
+def mode(repository: str, commit: str, path: str, folder: Path, source: Source) -> str:
+    """The mode Git keeps for the path in that commit, or nothing when the commit has no such path."""
+    fetch(repository, commit, folder, source)
     return git(folder, "ls-tree", commit, "--", path).decode("utf-8", "replace").partition(" ")[0]
 
 
@@ -135,6 +142,63 @@ def check_fallback(project: dict, source: Source = GITHUB) -> None:
     read(f"{source.web}{repository}/tree/{tag}/docs")
 
 
+def sections(text: str) -> dict[str, str]:
+    """A Markdown file's headings in their order, each under the fragment that GitHub gives it."""
+    found, seen = {}, Counter()
+    # A line in a code block is no heading. The block ends at a fence of its own character and at least its
+    # length, or with the file.
+    fenced = r"(?ms)^ {0,3}(?=(?:```+[^`\n]*$|~~~))((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\Z)"
+    for title in re.findall(r"(?m)^#+ +(.+?)\s*$", re.sub(fenced, "", text)):
+        title = title.replace("`", "")
+        fragment = numbered = re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+        # A fragment belongs to one heading, also when it reads like another heading's numbered one.
+        while numbered in found:
+            seen[fragment] += 1
+            numbered = f"{fragment}-{seen[fragment]}"
+        found[numbered] = title
+    return found
+
+
+def missing_guides(project: dict, page: str, source: Source) -> list[str]:
+    """The guides the page names that release_tag lacks. A build links them on GitHub there when the hosted docs
+    are of another release, or none."""
+    named = [field.removeprefix("guide ") for field in FIELD.findall(page) if field.startswith("guide ")]
+    if not (named and "release_tag" in project):
+        return []
+    repository, tag, found = project["repository"], project["release_tag"], []
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        commit = released_commit(repository, tag, folder, source)
+        fetch(repository, commit, folder, source)
+        files = git(folder, "ls-tree", "-r", "--name-only", "-z", commit).decode("utf-8", "replace").split("\0")
+        for path in named:
+            file, _, anchor = path.partition("#")
+            if file not in files:
+                found.append(f"{tag} has no {file}")
+                continue
+            if anchor and anchor not in sections(git(folder, "show", f"{commit}:{file}").decode("utf-8", "replace")):
+                found.append(f"{tag} has no {path}")
+            index = file.removesuffix("README.md") + "index.md"
+            # The hosted docs show index.md as the folder's page, so a link to the README would open the other file.
+            if file.startswith("docs/") and file.endswith("/README.md") and index in files:
+                found.append(f"{file} is not rendered beside index.md in {tag}")
+    return found
+
+
+def check_pages(projects: list[dict], src: Path, source: Source = GITHUB) -> list[str]:
+    """What is wrong with the guides that the projects' pages name, each with the project's slug."""
+    problems = []
+    for project in projects:
+        page = src / "pages" / project["slug"] / "index.html"
+        try:
+            if page.is_file():
+                found = missing_guides(project, page.read_text(encoding="utf-8"), source)
+                problems += [f"{project['slug']}: release_tag: {problem}" for problem in found]
+        except BuildError as error:
+            problems.append(f"{project['slug']}: release_tag: {error}")
+    return problems
+
+
 def check(projects: list[dict], source: Source = GITHUB) -> list[str]:
     """What is wrong with the pins and the fallbacks, each with the project's slug and the key."""
     problems = []
@@ -148,17 +212,17 @@ def check(projects: list[dict], source: Source = GITHUB) -> list[str]:
     return problems
 
 
-def main() -> int:
+def main(source: Source = GITHUB) -> int:
     try:
         projects = load_projects(ROOT / "projects.toml")
     except BuildError as error:
         print(f"check_release: {error}", file=sys.stderr)
         return 1
-    problems = check(projects)
+    problems = check(projects, source) + check_pages(projects, ROOT / "src", source)
     for problem in problems:
         print(f"check_release: {problem}", file=sys.stderr)
     if not problems:
-        print("check_release: every docs pin and docs_fallback leads to its release")
+        print("check_release: every docs pin, docs_fallback and guide of a page leads to its release")
     return 1 if problems else 0
 
 
