@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -146,14 +147,19 @@ def mend_search(site: Path) -> None:
 
 
 def rename_script(site: Path, old: str, new: str) -> None:
-    """Make the pages that load the script by its old name load it by the new one."""
-    reference = f'assets/javascripts/{old}"'.encode()
+    """Make the pages that load the script by its old name load it by the new one.
+
+    Only the tag that loads the site's own script changes. An address with a scheme or a host is not the
+    site's, and a guide's link to a file of the same name stays as its author wrote it."""
+    local = rb'(<script src="(?![A-Za-z][A-Za-z0-9+.-]*:|//)(?:[^"]*/)?assets/javascripts/)'
+    reference = re.compile(local + re.escape(old.encode()) + rb'(?=">)')
     pages = [(path, path.read_bytes()) for path in site.rglob("*.html") if path.is_file()]
-    loading = [(path, page) for path, page in pages if reference in page]
+    renamed = [(path, *reference.subn(rb"\g<1>" + new.encode(), page)) for path, page in pages]
+    loading = [(path, page) for path, page, count in renamed if count]
     if not loading:
         raise BuildError(f"{old}: no page loads the script of the search box")
     for path, page in loading:
-        path.write_bytes(page.replace(reference, f'assets/javascripts/{new}"'.encode()))
+        path.write_bytes(page)
 
 
 def render(name: str, config: str, docs: Path, target: Path) -> Path:
