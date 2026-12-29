@@ -189,7 +189,20 @@ class StyleGuideComponentsTest(unittest.TestCase):
         table = rule(self.styles, ".table")
         self.assertIn("min-width: 16rem;", table)
         self.assertIn("table-layout: fixed;", rule(table, "@container (width < 40rem)"))
-        self.assertEqual(rule(self.styles, ".table-scroll").count("no-repeat local"), 2)
+
+    def test_hidden_columns_leave_a_shadow_that_a_cover_hides_at_the_end_of_the_scroll(self) -> None:
+        background = re.search(r"background:(.*?);", rule(self.styles, ".table-scroll"), re.DOTALL)
+        layers = [" ".join(layer.split()) for layer in re.split(r",\s*\n", background.group(1).strip())]
+        for edge in ("left", "right"):
+            with self.subTest(edge):
+                at_edge = [layer for layer in layers if f" {edge} / " in layer]
+                self.assertEqual(len(at_edge), 2)
+                cover, shadow = at_edge
+                # The first layer lies on top. The cover moves with the table, the shadow stays.
+                self.assertIn("var(--card)", cover)
+                self.assertTrue(cover.endswith("no-repeat local"), cover)
+                self.assertIn("var(--shade)", shadow)
+                self.assertTrue(shadow.endswith("no-repeat"), shadow)
 
     def test_wide_table_scrolls_in_its_region_and_the_caption_stays(self) -> None:
         region, table = rule(self.styles, ".table-scroll"), rule(self.styles, ".table")

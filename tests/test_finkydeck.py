@@ -137,6 +137,13 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertIn("with anything not committed in it", choices["Reject, keep branch"])
         self.assertIn("as a second decision", choices["Merge pull request"])
 
+    def test_the_review_stage_asks_only_for_what_the_task_has(self) -> None:
+        # Skipped tests leave no Tests tab, and a skipped review, also after failed tests, no findings.
+        change = text(self.stages()[1])
+        self.assertIn("Read the report and the changes.", change)
+        self.assertIn("Check the test results in the Tests tab and the reviewer's findings, where there are any.", change)
+        self.assertNotIn("Read the report, the Tests tab", change)
+
     def test_warnings_come_before_what_they_warn_of(self) -> None:
         page = text(self.main)
         for warning in ("Windows has no sandbox", "The worker runs as you", "it is not a sandbox", "Linux and WSL are not supported"):
@@ -185,6 +192,7 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertRegex(macos, r"On macOS, Tests must say Passed")
         for part in ("no Tests tab", "py -m unittest -v", ".claude/worktrees/deck-<id>", "OK", "no sandbox"):
             self.assertIn(part, windows)
+        self.assertLess(windows.index("with no sandbox"), windows.index("py -m unittest -v"))
 
     def test_the_status_column_is_not_said_of_a_failed_lint_run(self) -> None:
         # A failed lint run has a status line of its own, whatever the tests of an earlier round said.
