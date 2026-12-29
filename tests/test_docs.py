@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build  # noqa: E402
 import build_docs  # noqa: E402
 import check_site  # noqa: E402
-from test_components import Tree, classes  # noqa: E402
+from test_components import Tree, classes, unmarked_text  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "docs-fixture"
 CSS = ROOT / "src" / "assets" / "css"
@@ -161,6 +161,14 @@ class DocsThemeTest(unittest.TestCase):
         queries = [query for query in re.findall(r"@media ([^{]+) \{", styles) if "em)" in query and "76." not in query]
         self.assertEqual(queries, [WIDE, NARROW])
 
+    def test_the_popover_does_not_cover_what_the_keyboard_has_moved_to(self) -> None:
+        # A popover stays open when the Tab key leaves it, over whatever is below the header. It cannot
+        # be seen or hit while the keyboard's focus is outside the bar, and its links stay in the Tab order.
+        self.assertRegex(
+            self.media(NARROW),
+            r":root:has\(:focus-visible\):not\(:has\(\.finky-bar :focus-visible\)\) \.finky-links\[popover\] \{\s*opacity: 0;\s*pointer-events: none;\s*\}",
+        )
+
     def test_back_to_top_is_reached_from_the_row_at_the_top_of_a_phone(self) -> None:
         for name in (NESTED, TASK):
             page = self.page("/", name)
@@ -210,6 +218,18 @@ class DocsThemeTest(unittest.TestCase):
         target = re.findall(r'class="finky-open" popovertarget="([^"]+)"', guide)
         self.assertEqual(len(target), 1)
         self.assertIn(f'<div class="finky-links" id="{target[0]}" popover>', guide)
+
+    def test_the_style_guide_s_new_samples_wait_for_approved_wording(self) -> None:
+        guide = Tree((self.sites["/"] / "styleguide" / "index.html").read_text(encoding="utf-8")).root
+        lists = [part for part in guide.iter("details") if "On this page" in unmarked_text(part)]
+        links = [part for part in guide.iter("div") if part.get("id") == "sample-links"]
+        self.assertEqual((len(lists), len(links)), (1, 1))
+        # "On this page" is the renderer's own title of the list.
+        self.assertEqual(unmarked_text(lists[0]), ["On this page"])
+        self.assertEqual(unmarked_text(links[0]), [])
+        for part in (*lists[0].iter(), *links[0].iter()):
+            if "placeholder" in classes(part):
+                self.assertTrue("".join(part.itertext()).startswith("Placeholder"))
 
     def test_icons_on_the_accent_colour_can_be_seen(self) -> None:
         styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
