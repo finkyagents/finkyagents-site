@@ -125,15 +125,21 @@ under `docs/` but the folders of projects that have a trusted build there.
 - `header`: a bar with the links to the site, the project and the release the docs were taken from,
   then the renderer's own header, through `super()`, and two `details` elements: for a browser without
   scripts, a menu of the pages, built from `nav`, and the list of the page's sections, built from
-  `page.toc`. A page without sections has no list.
+  `page.toc`. A page without sections has no list. Beside the header it includes the renderer's
+  `partials/top.html` once more.
 
 Below 60em, where the renderer hides the page's contents behind a floating button, `docs.css` puts the bar
 and the header in one row that stays at the top. The bar's links are a popover there, which opens and closes
 without scripts; its button shows the release. The section list takes the place of the floating button, and the
-button back to the top moves into the row, so nothing lies over the text. From 60em on, the bar shows its links,
+button back to the top is in the row, so nothing lies over the text. From 60em on, the bar shows its links,
 and the section list is hidden because the renderer's own stands beside the text.
 
-It uses `nav`, `page.toc`, `page.canonical_url`, the renderer's `partials/language.html` for the list's title,
+The links and the button back to the top are each in the page twice, and each width shows one of them. An open
+popover would stay over the page when the screen widens, and the Tab key reaches a button where it is in the
+page. The renderer's script runs every button back to the top that it finds.
+
+It uses `nav`, `page.toc`, `page.canonical_url`, the renderer's `partials/language.html` for the list's title and
+`partials/top.html` for the button,
 `config.site_name` and the values under `[project.extra]` in `zensical.toml`.
 
 ## Moving to another version of the renderer

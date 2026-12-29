@@ -21,6 +21,14 @@
     {% endfor %}
   </ul>
 {% endmacro %}
+{% macro site_links() %}
+  <a class="finky-logo" href="{{ hub }}">
+    <img src="{{ hub }}assets/img/logo-light.png" alt="FinkyAgents" width="526" height="64">
+  </a>
+  <a href="{{ hub }}#projects">Projects</a>
+  <a href="{{ config.extra.product_url }}">About {{ config.site_name | e }}</a>
+  <a href="{{ config.extra.release_url }}">{{ config.extra.release_tag }} on GitHub</a>
+{% endmacro %}
 {% block extrahead %}
   {#- Of the renderer's pages, only the 404 page has no canonical address. -#}
   {% if config.extra.noindex or not page.canonical_url %}<meta name="robots" content="noindex">{% endif %}
@@ -32,20 +40,17 @@
   {% import "partials/language.html" as lang with context %}
   <div class="finky-top">
     <nav class="finky-bar md-grid" aria-label="Main">
+      {#- A popover stays over the page when the screen widens, so the wide screen has its own set. -#}
+      <div class="finky-links finky-inline">{{ site_links() }}</div>
       <button type="button" class="finky-open" popovertarget="finky-links">
         <img src="{{ hub }}assets/img/logo-light.png" alt="FinkyAgents" width="526" height="64">
         {{ config.extra.release_tag }}
       </button>
-      <div class="finky-links" id="finky-links" popover>
-        <a class="finky-logo" href="{{ hub }}">
-          <img src="{{ hub }}assets/img/logo-light.png" alt="FinkyAgents" width="526" height="64">
-        </a>
-        <a href="{{ hub }}#projects">Projects</a>
-        <a href="{{ config.extra.product_url }}">About {{ config.site_name | e }}</a>
-        <a href="{{ config.extra.release_url }}">{{ config.extra.release_tag }} on GitHub</a>
-      </div>
+      <div class="finky-links" id="finky-links" popover>{{ site_links() }}</div>
     </nav>
     {{ super() }}
+    {#- A second button back to the top: a phone's is in this row, also for the Tab key. -#}
+    {% include "partials/top.html" %}
   </div>
   {% if nav %}
     <noscript>

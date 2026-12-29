@@ -80,24 +80,27 @@
 /* Where there is room, the links stand in the bar and nothing has to be opened. */
 @media print, (min-width: 60em) {
   .finky-bar .finky-open,
+  .finky-bar .finky-links[popover],
+  .finky-top > .md-top,
   .finky-menu.finky-sections {
     display: none;
   }
 
   .finky-bar .finky-links {
-    position: static;
     display: flex;
     gap: 0.8rem;
-    width: auto;
     padding: 0;
-    margin: 0;
-    overflow: visible;
     border: 0;
   }
 
   .finky-logo {
     margin-inline-end: auto;
   }
+}
+
+/* Without scripts the button is never shown, but the Tab key would still stop at it in the header. */
+.no-js .finky-top > .md-top {
+  display: none;
 }
 
 /* The site's focus ring, also where the renderer waits for its script to mark the focused element. */
@@ -159,6 +162,21 @@ html {
     flex: 1;
     min-width: 0;
     box-shadow: none;
+  }
+
+  /* What is in the row is always in view. Without this, the padding above makes the browser scroll up
+     to it when it takes the focus, and at the top the way back there is gone. */
+  .finky-top * {
+    scroll-margin-top: -2.8rem;
+  }
+
+  /* The copy that the wide screen shows. */
+  .finky-bar .finky-inline {
+    display: none;
+  }
+
+  .md-main > .md-top {
+    display: none;
   }
 
   .finky-bar {
