@@ -137,7 +137,6 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertIn("with anything not committed in it", choices["Reject, keep branch"])
         self.assertIn("as a second decision", choices["Merge pull request"])
 
-    @unittest.skip("until the page is changed")
     def test_review_is_asked_only_for_what_the_task_has(self) -> None:
         # Skipped tests leave no Tests tab, and a skipped review, also after failed tests, no findings.
         for part in (self.stages()[1], self.section("inspect")):
@@ -159,7 +158,6 @@ class FinkyDeckPageTest(unittest.TestCase):
         places = [queue.index(step) for step in steps]
         self.assertEqual(places, sorted(places))
 
-    @unittest.skip("until the page is changed")
     def test_warnings_come_before_a_task_can_be_started(self) -> None:
         # A submitted task may start at once, or be held on Windows. The opening links past the limits.
         worker = ("The worker runs as you", "it is not a sandbox", "Run only issues you have read")

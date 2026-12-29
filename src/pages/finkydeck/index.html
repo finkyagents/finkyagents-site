@@ -59,7 +59,7 @@
       <ol class="flow">
         <li>
           <h3>Queue the task</h3>
-          <p>The worker runs as you. Its worktree keeps the change apart from your files, but it is not a sandbox. Run only issues you have read.</p>
+          <p>The worker runs as you. Its worktree keeps the change apart from your files, but it is not a sandbox. Run only issues you have read. Windows has no sandbox for your project's commands. Leave <code>test</code> and <code>prepare</code> empty there, or the task is held; <code>lint</code> is skipped.</p>
           <p>Press <strong>New task</strong>. Choose your project and <strong>Development</strong>.</p>
           <div class="example-note">
             <p><strong>Add rate limiting to the public API</strong></p>
@@ -153,7 +153,7 @@
   <section class="section" aria-labelledby="inspect">
     <div class="container stack">
       <h2 id="inspect">What to inspect</h2>
-      <p>Ready means that the work waits for you. It does not mean that tests passed. Read the report, the Tests tab, the findings and the changes. Then accept the work, send it back or reject it. If your project's lint command failed, the status line says that first.</p>
+      <p>Ready means that the work waits for you. It does not mean that tests passed. Read the report and the changes. Check the test results in the Tests tab and the reviewer's findings, where there are any. Then accept the work, send it back or reject it. If your project's lint command failed, the status line says that first.</p>
       <figure class="figure">
         <img src="/assets/img/finkydeck/task-page.svg" alt="A task page ready for review: its status, the Accept, Send back and Reject buttons, and the reviewer's two findings, each with a file and line" width="960" height="640" loading="lazy">
         <figcaption class="text-muted">A task page with made-up data. The reviewer approved this work; its test result is in the Tests tab. <a href="/assets/img/finkydeck/task-page.svg">Open the picture at full size</a>.</figcaption>
