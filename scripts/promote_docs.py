@@ -29,7 +29,7 @@ from pathlib import Path
 import check_site
 from build import ROOT, BuildError, load_projects, write_pages
 from check_release import GITHUB, Source, check
-from stage_docs import stage
+from stage_docs import SOURCES, stage
 
 
 def candidate(site: Path, staging: Path, slugs: list[str], copy: Path) -> Path:
@@ -74,7 +74,9 @@ def promote(
         work = Path(folder)
         stage(pinned, Path(staging), base, site_url, noindex, source.git)
         new = candidate(site, Path(staging), slugs, work / "site")
-        write_pages(src, projects, new, base, site_url, noindex, {project["slug"]: project["docs_tag"] for project in pinned})
+        pins = {project["slug"]: project["docs_tag"] for project in pinned}
+        sources = {slug: (Path(staging) / slug / SOURCES).read_text(encoding="utf-8").splitlines() for slug in slugs}
+        write_pages(src, projects, new, base, site_url, noindex, pins, sources)
         for slug in slugs:
             # The index is the site's own too, so the comparison of the docs expects this very file.
             shutil.copyfile(new / "docs" / slug / "llms.txt", Path(staging) / slug / "trusted" / "llms.txt")

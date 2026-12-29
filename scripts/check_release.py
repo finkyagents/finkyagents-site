@@ -1,12 +1,15 @@
 """Check that the releases projects.toml names are what they were when the entry was written.
 
-    python scripts/check_release.py
+    python scripts/check_release.py [--guides]
+
+--guides asks only about the guides that the pages name; the deploy does, as promote_docs.py checks each pin.
 
 For a docs pin and for a docs_fallback alike: the release is published, immutable and not a pre-release,
 its tag exists, and no branch has a name that the address of the docs folder could mean instead. Then
 
     docs_tag, docs_commit   the tag leads to that commit, and the commit holds docs/index.md
     docs_fallback           the tag's commit holds a docs folder, and the address itself answers
+    release_tag             its commit holds each file and heading that the project's page names with a guide
 
 Everything is asked signed out, as a visitor would. A redirect is refused: it means that the repository
 was renamed or moved, and the entry no longer names it.
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import sys
 import tempfile
 import urllib.error
@@ -23,7 +27,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from build import ROOT, BuildError, load_projects
+from build import FIELD, ROOT, BuildError, load_projects
 from stage_docs import git
 
 # What GitHub's API says of a release whose tag and files can no longer change.
@@ -54,9 +58,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(NoRedirect)
 
 
-def read(url: str) -> bytes:
+def read(url: str, accept: str = "*/*") -> bytes:
     """What the address answers with 200, asked without credentials."""
-    request = urllib.request.Request(url, headers={"User-Agent": "release-check"})  # noqa: S310  the addresses of a Source
+    request = urllib.request.Request(url, headers={"User-Agent": "release-check", "Accept": accept})  # noqa: S310  the addresses of a Source
     try:
         with OPENER.open(request, timeout=30) as response:
             # Another 2xx answer, such as 204, gives a visitor no page.
@@ -135,6 +139,45 @@ def check_fallback(project: dict, source: Source = GITHUB) -> None:
     read(f"{source.web}{repository}/tree/{tag}/docs")
 
 
+def anchors(repository: str, commit: str, path: str, source: Source) -> list[str]:
+    """The fragments that lead somewhere in a Markdown file, as GitHub renders it for its readers."""
+    url = f"{source.api}repos/{repository}/contents/{path}?ref={commit}"
+    page = read(url, "application/vnd.github.html+json").decode("utf-8", "replace")
+    return re.findall(r'<a [^<>]*\b(?:id|name)="user-content-([^"]*)"', page)
+
+
+def missing_guides(project: dict, page: str, source: Source) -> list[str]:
+    """The guides the page names that release_tag lacks. A build may link them on GitHub there."""
+    named = [field.removeprefix("guide ") for field in FIELD.findall(page) if field.startswith("guide ")]
+    if not (named and "release_tag" in project):
+        return []
+    repository, tag, found = project["repository"], project["release_tag"], []
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        commit = released_commit(repository, tag, folder, source)
+        for path in named:
+            file, _, anchor = path.partition("#")
+            if mode(repository, commit, file, folder, source) not in ("100644", "100755"):
+                found.append(f"{tag} has no {file}")
+            elif anchor and anchor not in anchors(repository, commit, file, source):
+                found.append(f"{tag} has no {path}")
+    return found
+
+
+def check_pages(projects: list[dict], src: Path, source: Source = GITHUB) -> list[str]:
+    """What is wrong with the guides that the projects' pages name, each with the project's slug."""
+    problems = []
+    for project in projects:
+        page = src / "pages" / project["slug"] / "index.html"
+        try:
+            if page.is_file():
+                found = missing_guides(project, page.read_text(encoding="utf-8"), source)
+                problems += [f"{project['slug']}: release_tag: {problem}" for problem in found]
+        except BuildError as error:
+            problems.append(f"{project['slug']}: release_tag: {error}")
+    return problems
+
+
 def check(projects: list[dict], source: Source = GITHUB) -> list[str]:
     """What is wrong with the pins and the fallbacks, each with the project's slug and the key."""
     problems = []
@@ -148,19 +191,19 @@ def check(projects: list[dict], source: Source = GITHUB) -> list[str]:
     return problems
 
 
-def main() -> int:
+def main(source: Source = GITHUB, guides_only: bool = False) -> int:
     try:
         projects = load_projects(ROOT / "projects.toml")
     except BuildError as error:
         print(f"check_release: {error}", file=sys.stderr)
         return 1
-    problems = check(projects)
+    problems = ([] if guides_only else check(projects, source)) + check_pages(projects, ROOT / "src", source)
     for problem in problems:
         print(f"check_release: {problem}", file=sys.stderr)
     if not problems:
-        print("check_release: every docs pin and docs_fallback leads to its release")
+        print("check_release: everything asked about leads to its release")
     return 1 if problems else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(guides_only=sys.argv[1:] == ["--guides"]))

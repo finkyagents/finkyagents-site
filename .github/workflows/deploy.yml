@@ -23,6 +23,8 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: sh scripts/check.sh
+      # A page's guides must be in its release, or their links on GitHub lead nowhere.
+      - run: uv run --locked python scripts/check_release.py --guides
       # The pages stay out of search engines until the owner approves indexing: see "Search engines and
       # shared links" in the README.
       - run: uv run --locked python scripts/build.py --noindex

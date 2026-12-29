@@ -31,7 +31,7 @@ The build needs Python 3.11 or newer. The preview is then at http://localhost:80
 | `scripts/build_docs.py` | Renders one project's docs into a built site. A preview tool: the deploy does not use it. |
 | `scripts/check_docs.py` | Compares rendered docs with what the renderer writes on its own, and writes their content policy. The scripts that render docs and `check_site.py` call it. |
 | `scripts/stage_docs.py` | Renders the docs of each pinned project from its release's commit into `_staging/`, outside the site. |
-| `scripts/check_release.py` | Checks each docs pin and `docs_fallback` against the project's release, signed out. CI runs it. |
+| `scripts/check_release.py` | Checks each docs pin, `docs_fallback` and guide that a page names against the project's release, signed out. CI runs it, and the deploy checks the guides. |
 | `scripts/track_releases.py` | Compares the projects with their public releases, and proposes a newer one in a pull request. See [Release updates](#release-updates). |
 | `scripts/promote_docs.py` | Puts the docs of the pinned projects into the built site once all of them are verified. CI and the deploy run it; with no pin it does nothing. |
 | `scripts/check_live.py` | Checks the deployed sitemap, its pages and share images, signed out. Run by hand after a deploy. |
@@ -223,6 +223,20 @@ writes the pages again once it has put the verified docs in, so a link is there 
 | `/llms.txt` | Guides at `release_tag` on GitHub | Names `/docs/` too |
 | `/sitemap.xml` | No docs | The docs pages, unless they ask not to be indexed |
 
+A project's page names a guide by its file, `<a href="{{ guide docs/first-task.md#on-windows }}">`, and the build
+writes the address. The page describes `release_tag`, so its guides are always those of that release:
+
+| The project's docs pin | A guide under `docs/` | A file outside `docs/`, such as `SECURITY.md` |
+|---|---|---|
+| At `release_tag` | Its hosted page, with the heading | On GitHub at `release_tag` |
+| At another release, or none | On GitHub at `release_tag`, with the heading | On GitHub at `release_tag` |
+
+The build refuses a file that the project's `guides` do not name, and `promote_docs.py` refuses hosted docs that lack
+the page or the heading, or made that page from another file. `check_release.py`, which CI runs, refuses a file or heading that a page names and
+`release_tag` lacks, so a link to GitHub opens it too. It reads the headings of a file as GitHub renders it. The
+deploy asks the same with `--guides`, which leaves the pins and fallbacks out. In `/llms.txt`, a guide leads to a hosted page only if the pinned docs made that page
+from the guide's own file.
+
 The rest follows each project's own pin. With one, the docs link of its page leads to `/docs/<slug>/`, and
 its guides in `/llms.txt` and `/docs/<slug>/llms.txt` lead there too, and both list every other page of its
 docs by the page's heading. A guide of a page or section that the pinned release lacks is left out. Without a
@@ -256,13 +270,16 @@ deployed `/llms.txt` still links the guides at `docs_tag`. Otherwise, in one pul
    then has no docs link. When you set `release_tag`, follow the steps in
    [Moving a project to a new release](#moving-a-project-to-a-new-release), which bring the guide links in
    line with that release and check them.
+   The deploy also refuses a guide that the project's page names and no release holds. With the repository gone,
+   take those links out of the page.
 3. Merge. The site is deployed again without that project's docs, and its links are the ones it has
    [without a pin](#where-the-docs-links-lead).
 
 To take back a docs version that was a mistake, revert the pull request that pinned it. The deploy then
 builds the docs of the release before it, which must still be there.
 
-A project without a pin cannot stop a deploy: the deploy asks nothing about its `docs_fallback`. CI does,
+Without a pin, a project can stop a deploy only with a guide that its page names and `release_tag` does not
+hold, or that GitHub does not answer for. The deploy asks nothing about its `docs_fallback`. CI does,
 so an address that stops answering fails the next pull request until the key is corrected or removed.
 
 ## Checks

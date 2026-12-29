@@ -18,7 +18,7 @@ Names, tags and guides come from projects.toml. The format is the one of https:/
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 
@@ -29,7 +29,7 @@ SUMMARY = "We build tools we need ourselves, and publish them for anyone to use.
 def hosted_route(slug: str, path: str) -> str:
     """Where the docs renderer puts a Markdown file of the project's docs/ folder, from the site's root."""
     page = PurePosixPath(path.removeprefix("docs/"))
-    folder = page.parent if page.name == "index.md" else page.with_suffix("")
+    folder = page.parent if page.name in ("index.md", "README.md") else page.with_suffix("")
     return PurePosixPath("docs", slug, folder).as_posix() + "/"
 
 
@@ -105,14 +105,16 @@ def unnamed_pages(slug: str, base: str, site: Path, links: list[str]) -> list[st
     return found
 
 
-def guide_links(project: dict, tag: str, base: str, site: Path, hosted: bool) -> list[str]:
-    """A link to each guide of the project as of the tag. Of the hosted docs, only what was built."""
+def guide_links(project: dict, tag: str, base: str, site: Path, hosted: bool, sources: Collection[str] | None) -> list[str]:
+    """A link to each guide of the project as of the tag. Of the hosted docs, only what was built, and from the
+    guide's own file where `sources` names the files the pages were made from."""
     links = []
     for guide in project.get("guides", []):
         path, mark, anchor = guide["path"].partition("#")
         if hosted and path.startswith("docs/"):
             route = hosted_address(project["slug"], path, anchor, site)
-            if not route:
+            # The guides are listed as of release_tag, so the pinned docs may have the page from another file.
+            if not route or (sources is not None and path not in sources):
                 continue
             address = base + route
         else:
@@ -129,9 +131,10 @@ def join(*blocks: str) -> str:
     return "\n\n".join(block for block in blocks if block) + "\n"
 
 
-def write(site: Path, projects: list[dict], base: str, pins: Mapping[str, str] | None = None) -> None:
+def write(site: Path, projects: list[dict], base: str, pins: Mapping[str, str] | None = None, sources: Mapping[str, Collection[str]] | None = None) -> None:
     """Write llms.txt at the root of a built site and in the docs of each pinned project. `pins` maps a
-    project's slug to the release its docs were built from; it has no effect until they are built."""
+    project's slug to the release its docs were built from; it has no effect until they are built. `sources` maps
+    it to the Markdown files the built pages were made from."""
     listed = f"\n- [Documentation]({base}docs/)" if (site / "docs" / "index.html").is_file() else ""
     sections = [f"## Site\n\n- [Home]({base}){listed}"]
     for project in projects:
@@ -139,7 +142,7 @@ def write(site: Path, projects: list[dict], base: str, pins: Mapping[str, str] |
         docs = site / "docs" / slug
         pin = (pins or {}).get(slug) if (docs / "index.html").is_file() else None
         tag = pin or project.get("release_tag")
-        links = guide_links(project, tag, base, site, hosted=bool(pin)) if tag else []
+        links = guide_links(project, tag, base, site, bool(pin), (sources or {}).get(slug)) if tag else []
         if pin:
             links += unnamed_pages(slug, base, site, links)
         if documentation := f"{base}docs/{slug}/" if pin else project.get("docs_fallback"):

@@ -84,11 +84,11 @@
   <section class="section" aria-labelledby="first-task">
     <div class="container stack">
       <h2 id="first-task">Your first task</h2>
-      <p>You ask an agent for three more test cases in a small repository of your own, and check what comes back. The full guide has the starting files and what to expect: <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/docs/first-task.md">Your first development task</a>.</p>
+      <p>You ask an agent for three more test cases in a small repository of your own, and check what comes back. The full guide has the starting files and what to expect: <a href="{{ guide docs/first-task.md }}">Your first development task</a>.</p>
       <ol class="steps">
         <li>Open FinkyDeck in the Activity Bar and press <strong>Start the deck</strong>. If FinkyDeck is not there, VS Code does not trust the open folder yet.</li>
-        <li>Make the <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/docs/first-task.md#1-make-the-starting-repository">starting repository</a>, push it to your GitHub account and open its folder in VS Code. Run <strong>FinkyDeck: Add workspace folder as project</strong>, then do what <strong>Setup</strong> in the sidebar lists.</li>
-        <li>In <strong>FinkyDeck: Settings</strong>, set the project's <code>test</code> command to <code>python3 -m unittest -v</code>. Without one, no tests run. On Windows leave it empty and follow <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/docs/first-task.md#on-windows">the guide's steps for Windows</a>.</li>
+        <li>Make the <a href="{{ guide docs/first-task.md#1-make-the-starting-repository }}">starting repository</a>, push it to your GitHub account and open its folder in VS Code. Run <strong>FinkyDeck: Add workspace folder as project</strong>, then do what <strong>Setup</strong> in the sidebar lists.</li>
+        <li>In <strong>FinkyDeck: Settings</strong>, set the project's <code>test</code> command to <code>python3 -m unittest -v</code>. Without one, no tests run. On Windows leave it empty and follow <a href="{{ guide docs/first-task.md#on-windows }}">the guide's steps for Windows</a>.</li>
         <li>Press <strong>New task</strong>. Choose your project and <strong>Development</strong>, and give the task the title <code>Cover three slugify cases</code>. Under <strong>What should the agent do?</strong> enter this, then press <strong>Add to queue</strong>. On Windows, write <code>py -m unittest -v</code> in the prompt in place of <code>python3 -m unittest -v</code>.
           <div class="terminal">
             <pre tabindex="0"><code>Add tests to test_slug.py for slugify in slug.py: an empty string, leading and trailing spaces, and repeated separators. Do not change slug.py. Run `python3 -m unittest -v` and make it pass.</code></pre>
@@ -98,9 +98,9 @@
         <li>Open the task when it is ready. On macOS, <strong>Tests</strong> must say <strong>Passed</strong> for the latest round in <strong>Attempts</strong>, with <code>exit code 0</code>. <strong>Changes</strong> must list <code>test_slug.py</code> and not <code>slug.py</code>. Read the diff: each of the three cases must be there. On Windows there is no <strong>Tests</strong> tab: once you have read the diff, run <code>py -m unittest -v</code> yourself in <code>.claude/worktrees/deck-&lt;id&gt;</code>; it must end in <code>OK</code>. This runs what the agent wrote as you, with no sandbox.</li>
         <li>You can stop here. The deck puts nothing of the task on GitHub until you press <strong>Accept: open pull request</strong>.</li>
       </ol>
-      <p>With a project of your own: <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/docs/getting-started.md">Get started</a>.</p>
+      <p>With a project of your own: <a href="{{ guide docs/getting-started.md }}">Get started</a>.</p>
       <h3>Optional: start from a board</h3>
-      <p>Press <strong>Open board</strong> and run a card instead. The board is an organization's GitHub Project or, for a personal account, your repository's issues. <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/docs/board.md">About the board</a>.</p>
+      <p>Press <strong>Open board</strong> and run a card instead. The board is an organization's GitHub Project or, for a personal account, your repository's issues. <a href="{{ guide docs/board.md }}">About the board</a>.</p>
     </div>
   </section>
 
@@ -151,9 +151,9 @@
       <h2 id="limits">Limits</h2>
       <ul>
         <li>{{ release_tag }} is a preview for macOS and Windows. Linux and WSL are not supported.</li>
-        <li>Windows has no sandbox for your project's commands. Leave <code>test</code> and <code>prepare</code> empty there, or the task is held; <code>lint</code> is skipped. <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/docs/getting-started.md#what-each-system-runs">What each system runs</a>.</li>
+        <li>Windows has no sandbox for your project's commands. Leave <code>test</code> and <code>prepare</code> empty there, or the task is held; <code>lint</code> is skipped. <a href="{{ guide docs/getting-started.md#what-each-system-runs }}">What each system runs</a>.</li>
         <li>It needs a local window that you trust, not a remote one or Restricted Mode.</li>
-        <li>The worker runs as you. Run only issues you have read. <a href="https://github.com/{{ repository }}/blob/{{ release_tag }}/SECURITY.md">Security policy</a>.</li>
+        <li>The worker runs as you. Run only issues you have read. <a href="{{ guide SECURITY.md }}">Security policy</a>.</li>
       </ul>
     </div>
   </section>

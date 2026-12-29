@@ -20,7 +20,7 @@ import re
 import shutil
 import sys
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote
@@ -30,7 +30,8 @@ import llms
 ROOT = Path(__file__).resolve().parent.parent
 STATUSES = {"available": "Available", "preview": "Preview", "in development": "In development"}
 INCLUDE = re.compile(r"<!-- include: ([a-z0-9-]+) -->")
-FIELD = re.compile(r"\{\{ ([a-z_]+) \}\}")
+# A value of the page, or a link to one guide: {{ guide docs/first-task.md#on-windows }}.
+FIELD = re.compile(r"\{\{ ([a-z_]+|guide [^{}]+) \}\}")
 # One attribute of a start tag. It is matched whole, so nothing inside a value is read as another one.
 # Only HTML's own white space parts attributes: a no-break space belongs to the name or value around it.
 ATTRIBUTE = re.compile(r"""([^ \t\n\f\r/>=]+)([ \t\n\f\r]*=[ \t\n\f\r]*)?("[^"]*"|'[^']*'|[^ \t\n\f\r>]+)?""")
@@ -199,6 +200,29 @@ def page_values(project: dict, partials: dict[str, str], pin: str | None) -> dic
         shown = {**values, "docs_url": address, "release_tag": pin or project["release_tag"]}
         values["docs_link"] = fill(partials["docs-link"], shown).strip()
     return values
+
+
+def guide_address(project: dict, path: str, tag: str, pin: str | None, site: Path, sources: Collection[str] | None = None) -> str:
+    """Where to read a guide of the project as of the release `tag`: its page in the hosted docs if those are of the same release, `pin`,
+    and the file on GitHub otherwise. Refused: a guide or #heading that is not there, and a hosted page not made from the guide, of `sources`."""
+    file, _, anchor = path.partition("#")
+    listed = {guide["path"].partition("#")[0] for guide in project.get("guides", [])}
+    if not GUIDE_PATH.fullmatch(path) or file not in listed:
+        raise BuildError(f"{path} is not in a file that the guides of {project['name']} in projects.toml name")
+    if pin != tag or not file.startswith("docs/"):
+        return f"https://github.com/{project['repository']}/blob/{tag}/{path}"
+    made = sources is None or file in sources
+    if made and (route := llms.hosted_address(project["slug"], file, anchor, site)):
+        return f"/{route}"
+    raise BuildError(f"the hosted docs of {tag} have no {path}")
+
+
+def guide_values(page: str, project: dict, pin: str | None, site: Path, sources: Collection[str] | None) -> dict[str, str]:
+    """The address of each guide that the project's page names. The page describes release_tag, so without one it has none."""
+    if not (tag := project.get("release_tag")):
+        return {}
+    named = [field for field in FIELD.findall(page) if field.startswith("guide ")]
+    return {field: guide_address(project, field.removeprefix("guide "), tag, pin, site, sources) for field in named}
 
 
 def docs_list(projects: list[dict], partials: dict[str, str], pins: Mapping[str, str]) -> str:
@@ -383,16 +407,18 @@ def build(src: Path, projects_file: Path, out: Path, base: str, site_url: str, n
 
 
 def write_pages(
-    src: Path, projects: list[dict], out: Path, base: str, site_url: str, noindex: bool, pins: Mapping[str, str]
+    src: Path, projects: list[dict], out: Path, base: str, site_url: str, noindex: bool, pins: Mapping[str, str], sources: Mapping[str, Collection[str]] | None = None
 ) -> list[str]:
     """Write the site's own pages and the files that list its pages, and return the addresses in the sitemap.
     `pins` maps a project's slug to the release of its docs, which must be in `out` already: every link to
-    hosted docs, and the page that lists them, is written for these projects and no other."""
+    hosted docs, and the page that lists them, is written for these projects and no other. `sources` maps such a
+    project's slug to the Markdown files its docs have pages of."""
     root = f"{site_url.rstrip('/')}{base}"
     noindex = noindex or base != "/"
     partials = {path.stem: path.read_text(encoding="utf-8") for path in sorted((src / "partials").glob("*.html"))}
     cards = render_cards(partials.pop("project-card"), projects)
     values = {f"/{project['slug']}/": page_values(project, partials, pins.get(project["slug"])) for project in projects}
+    owners = {f"/{project['slug']}/": project for project in projects}
     values["/"] = {"opening_action": opening_action(projects, partials)}
     if pins:
         values[DOCS_INDEX] = {"docs_list": docs_list(projects, partials, pins)}
@@ -407,6 +433,9 @@ def write_pages(
             addresses = {"site_root": root, "canonical": root + quote(path.removeprefix("/"))}
             shared = {**addresses, "docs_index": DOCS_INDEX if pins else "#"}
             text, filled = source.read_text(encoding="utf-8"), {**values.get(path, {}), **shared}
+            if project := owners.get(path):
+                slug = project["slug"]
+                filled |= guide_values(text, project, pins.get(slug), out, (sources or {}).get(slug))
             page = render_page(text, path, partials, cards, filled, base, noindex)
         except BuildError as error:
             raise BuildError(f"{relative}: {error}") from error
@@ -417,7 +446,7 @@ def write_pages(
     listed = write_sitemap(out, base, site_url)
     robots = f"User-agent: *\nAllow: /\n\nSitemap: {root}sitemap.xml\n"
     (out / "robots.txt").write_text(robots, encoding="utf-8")
-    llms.write(out, projects, base, pins)
+    llms.write(out, projects, base, pins, sources)
     return listed
 
 
