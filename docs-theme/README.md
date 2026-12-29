@@ -119,10 +119,11 @@ under `docs/` but the folders of projects that have a trusted build there.
 
 ## The overridden template
 
-`main.html` extends the renderer's `base.html` and fills two of its blocks. No template is copied.
+`main.html` extends the renderer's `base.html` and fills three of its blocks. No template is copied.
 
-- `extrahead`: the `noindex` tag, which the 404 page always has, the tag that lets the browser draw the page
-  in the visitor's theme before the stylesheets arrive, `tokens.css`, `docs.css` and `menu.css`.
+- `styles`: the tag that lets the browser draw the page in the visitor's theme, ahead of the renderer's
+  stylesheets, which come through `super()`.
+- `extrahead`: the `noindex` tag, which the 404 page always has, `tokens.css`, `docs.css` and `menu.css`.
 - `header`: a bar with the links to the site, the project and the release the docs were taken from,
   then the renderer's own header, through `super()`, and two `details` elements: for a browser without
   scripts, a menu of the pages, built from `nav`, and the list of the page's sections, built from

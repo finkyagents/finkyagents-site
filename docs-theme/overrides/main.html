@@ -30,10 +30,14 @@
   <a href="{{ config.extra.product_url }}">About {{ config.site_name | e }}</a>
   <a href="{{ config.extra.release_url }}">{{ config.extra.release_tag }} on GitHub</a>
 {% endmacro %}
+{% block styles %}
+  {#- Ahead of every stylesheet: a script waits for the renderer's, and the page is not to wait for either. -#}
+  <meta name="color-scheme" content="light dark">
+  {{ super() }}
+{% endblock %}
 {% block extrahead %}
   {#- Of the renderer's pages, only the 404 page has no canonical address. -#}
   {% if config.extra.noindex or not page.canonical_url %}<meta name="robots" content="noindex">{% endif %}
-  <meta name="color-scheme" content="light dark">
   <link rel="stylesheet" href="{{ hub }}assets/css/tokens.css">
   <link rel="stylesheet" href="{{ hub }}assets/css/docs.css">
   <link rel="stylesheet" href="{{ hub }}assets/css/menu.css">

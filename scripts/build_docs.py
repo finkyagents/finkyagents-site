@@ -147,19 +147,30 @@ def mend_search(site: Path) -> None:
 
 
 def rename_script(site: Path, old: str, new: str) -> None:
-    """Make the pages that load the script by its old name load it by the new one.
-
-    Only the tag that loads the site's own script changes. An address with a scheme or a host is not the
-    site's, and a guide's link to a file of the same name stays as its author wrote it."""
-    local = rb'(<script src="(?![A-Za-z][A-Za-z0-9+.-]*:|//)(?:[^"]*/)?assets/javascripts/)'
-    reference = re.compile(local + re.escape(old.encode()) + rb'(?=">)')
-    pages = [(path, path.read_bytes()) for path in site.rglob("*.html") if path.is_file()]
-    renamed = [(path, *reference.subn(rb"\g<1>" + new.encode(), page)) for path, page in pages]
-    loading = [(path, page) for path, page, count in renamed if count]
+    """Make the pages that load the script by its old name load it by the new one."""
+    loading = 0
+    for path in (path for path in site.rglob("*.html") if path.is_file()):
+        page = path.read_bytes().decode("utf-8")
+        if (changed := renamed_page(page, old, new)) != page:
+            path.write_bytes(changed.encode("utf-8"))
+            loading += 1
     if not loading:
         raise BuildError(f"{old}: no page loads the script of the search box")
-    for path, page in loading:
-        path.write_bytes(page)
+
+
+def renamed_page(page: str, old: str, new: str) -> str:
+    """The page with the new name in the tag that loads the site's own script.
+
+    The page is read tag by tag, so what a guide shows in a comment or in its text stays as its author wrote
+    it. An address with a scheme or a host is not the site's."""
+    local = re.compile(r"(?![A-Za-z][A-Za-z0-9+.-]*:|//)(?:.*/)?assets/javascripts/" + re.escape(old))
+    # The last tag first, so that the positions of those before it stay true.
+    for start, element in reversed(check_docs.read(page)[0]):
+        names = [name for name, _ in element.attributes]
+        if element.name == "script" and names == ["src"] and local.fullmatch(element.attributes[0][1]):
+            at = page.index(old, start)
+            page = page[:at] + new + page[at + len(old) :]
+    return page
 
 
 def render(name: str, config: str, docs: Path, target: Path) -> Path:
