@@ -28,8 +28,8 @@ NARROW = "screen and (width < 60em)"
 WIDE = "print, (width >= 60em)"
 
 
-def luminance(lightness: float, chroma: float, hue: float) -> float:
-    """The relative luminance of an OKLCH colour, as contrast ratios count it."""
+def linear(lightness: float, chroma: float, hue: float) -> list[float]:
+    """The linear red, green and blue of an OKLCH colour."""
     a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
     long = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
     medium = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
@@ -37,13 +37,27 @@ def luminance(lightness: float, chroma: float, hue: float) -> float:
     red = 4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short
     green = -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short
     blue = -0.0041960863 * long - 0.7034186147 * medium + 1.7076147010 * short
-    return sum(w * min(max(v, 0), 1) for w, v in ((0.2126, red), (0.7152, green), (0.0722, blue)))
+    return [min(max(value, 0), 1) for value in (red, green, blue)]
 
 
-def light(token: str, tokens: str) -> float:
-    """The luminance of the light side of a token written as light-dark(light, dark)."""
-    colour = re.findall(rf"{token}: light-dark\(oklch\(([^)]+)\), oklch\([^)]+\)\);", tokens)[0]
-    return luminance(*map(float, colour.split()))
+def themes(token: str, tokens: str) -> list[list[float]]:
+    """A token's linear colour in the light and in the dark theme."""
+    colours = re.findall(rf"{token}: light-dark\(oklch\(([^)]+)\), oklch\(([^)]+)\)\);", tokens)[0]
+    return [linear(*map(float, colour.split())) for colour in colours]
+
+
+def encoded(value: float) -> float:
+    """A linear channel as sRGB writes it, which is how the browser mixes a colour with what is under it."""
+    return 12.92 * value if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055
+
+
+def decoded(value: float) -> float:
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def contrast(one: list[float], other: list[float]) -> float:
+    low, high = sorted(sum(w * v for w, v in zip((0.2126, 0.7152, 0.0722), colour, strict=True)) for colour in (one, other))
+    return (high + 0.05) / (low + 0.05)
 
 
 class DocsThemeTest(unittest.TestCase):
@@ -263,20 +277,64 @@ class DocsThemeTest(unittest.TestCase):
             if "placeholder" in classes(part):
                 self.assertTrue("".join(part.itertext()).startswith("Placeholder"))
 
-    def test_icons_on_the_accent_colour_can_be_seen(self) -> None:
+    def assert_contrast(self, over: str, under: str, least: float) -> None:
+        """The tokens behind two of the renderer's variables, or two tokens, differ enough in both themes."""
         styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
-        under = re.findall(r"--md-accent-fg-color: var\((--[\w-]+)\);", styles)
-        over = re.findall(r"--md-accent-bg-color: var\((--[\w-]+)\);", styles)
-        self.assertEqual((len(under), len(over)), (1, 1))
-        one, other = light(under[0], tokens), light(over[0], tokens)
-        self.assertGreaterEqual((max(one, other) + 0.05) / (min(one, other) + 0.05), 3)
+        names = [re.findall(rf"{name}: var\((--[\w-]+)\);", styles) or [name] for name in (over, under)]
+        self.assertEqual([len(name) for name in names], [1, 1])
+        for theme, pair in zip(("light", "dark"), zip(*(themes(name[0], tokens) for name in names), strict=True), strict=True):
+            self.assertGreaterEqual(contrast(*pair), least, f"{over} on {under} in the {theme} theme")
 
-    def test_docs_are_light_whatever_the_system_asks_for(self) -> None:
+    def test_text_links_code_and_focus_can_be_seen_in_both_themes(self) -> None:
+        for under in ("--md-default-bg-color", "--md-code-bg-color"):
+            for over in ("--md-default-fg-color", "--md-default-fg-color--light", "--md-typeset-a-color", "--md-code-fg-color"):
+                self.assert_contrast(over, under, 4.5)
+            self.assert_contrast("--focus", under, 3)
+
+    def test_icons_and_text_on_the_accent_colour_can_be_seen(self) -> None:
+        self.assert_contrast("--md-accent-bg-color", "--md-accent-fg-color", 4.5)
+
+    def test_docs_follow_the_system_s_theme_as_the_site_does(self) -> None:
+        styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
+        self.assertIn("color-scheme: light dark;", tokens)
+        self.assertNotIn("color-scheme:", styles.replace("prefers-color-scheme:", ""), "the tokens alone choose the theme")
+        for base in self.sites:
+            for name in (*PAGES, TASK):
+                page = self.page(base, name)
+                # The page is drawn in its theme before the stylesheets have arrived.
+                self.assertEqual(page.count('<meta name="color-scheme" content="light dark">'), 1)
+                self.assertNotRegex(page, r'data-md-color-scheme=|data-md-component="palette"', "no theme of the renderer's, and no switch")
+
+    def test_each_theme_shows_its_own_logo(self) -> None:
+        for base in self.sites:
+            for name in PAGES:
+                bar = next(part for part in Tree(self.page(base, name)).root.iter("nav") if "finky-bar" in classes(part))
+                logos = [(image.get("class"), image.get("src"), image.get("alt")) for image in bar.iter("img")]
+                pair = [(f"only-{theme}", f"{base}assets/img/logo-{theme}.png", "FinkyAgents") for theme in ("light", "dark")]
+                self.assertEqual(logos, pair * 3, "in the bar, on the button and behind it")
         styles = (CSS / "docs.css").read_text(encoding="utf-8")
-        self.assertRegex(styles, r":root \{\s*color-scheme: light;")
-        for name in (*PAGES, TASK):
-            page = self.page("/", name)
-            self.assertNotRegex(page, r"<source media=|logo-dark|data-md-color-scheme=")
+        self.assertRegex(styles, r"\n\.finky-bar \.only-dark \{\s*display: none;")
+        dark = self.media("(prefers-color-scheme: dark)")
+        self.assertRegex(dark, r"\.finky-bar \.only-light \{\s*display: none;")
+        self.assertRegex(dark, r"\.finky-bar \.only-dark \{\s*display: block;")
+
+    def test_the_icons_of_notices_are_shaded_with_the_text_colour(self) -> None:
+        # The renderer's hues alone are too pale on their tints in the light theme.
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        rule = re.findall(r"\n\.md-typeset \.admonition-title::before,([^{}]*)\{([^{}]*)\}", styles)
+        self.assertEqual(len(rule), 1)
+        self.assertRegex(rule[0][0], r"summary::before,\s*\.md-typeset summary::after")
+        self.assertIn("var(--foreground)", rule[0][1])
+        self.assertIn("background-image:", rule[0][1])
+
+    def test_the_captions_of_the_search_box_can_be_read_in_both_themes(self) -> None:
+        # The box draws them at 0.54 of its text colour, whose channels the stylesheet gives it.
+        styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))
+        squared = " ".join(f"calc({channel} * {channel} / 255)" for channel in "rgb")
+        self.assertIn(f"--color-foreground: from var(--foreground) {squared};", styles)
+        for text, card in zip(themes("--foreground", tokens), themes("--card", tokens), strict=True):
+            mixed = [decoded(0.54 * encoded(over) ** 2 + 0.46 * encoded(under)) for over, under in zip(text, card, strict=True)]
+            self.assertGreaterEqual(contrast(mixed, card), 4.5)
 
     def test_a_page_may_load_from_its_own_host_only(self) -> None:
         self.assertIn('src="https://example.com/remote.png"', self.page("/", TASK))
