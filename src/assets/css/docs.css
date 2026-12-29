@@ -55,11 +55,13 @@
   --color-backdrop: from var(--background) r g b;
 }
 
+/* On a wide screen the bar and the renderer's header are two rows, and the header alone stays at the
+   top: the box around both must not hold it. */
+.finky-top {
+  display: contents;
+}
+
 .finky-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 0.8rem;
   box-sizing: border-box;
   width: 100%;
   padding: 0.3rem 0.8rem;
@@ -67,24 +69,38 @@
   font-weight: 500;
 
   a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.2rem;
     color: var(--muted-foreground);
 
     &:hover {
       color: var(--foreground);
     }
   }
+}
+
+/* Where there is room, the links stand in the bar and nothing has to be opened. */
+@media print, (width >= 60em) {
+  .finky-bar .finky-open,
+  .finky-bar .finky-links[popover],
+  .finky-top > .md-top,
+  .finky-menu.finky-sections {
+    display: none;
+  }
+
+  .finky-bar .finky-links {
+    display: flex;
+    gap: 0.8rem;
+    padding: 0;
+    border: 0;
+  }
 
   .finky-logo {
     margin-inline-end: auto;
   }
+}
 
-  img {
-    width: auto;
-    height: 1.2rem;
-  }
+/* Without scripts the button is never shown, but the Tab key would still stop at it in the header. */
+.no-js .finky-top > .md-top {
+  display: none;
 }
 
 /* The site's focus ring, also where the renderer waits for its script to mark the focused element. */
@@ -98,13 +114,17 @@
   color: var(--muted-foreground);
 }
 
-/* On a narrow screen the page's contents are a closed box whose links still take focus: open it then. */
-.md-sidebar--secondary .md-sidebar__inner:focus-within {
-  opacity: 1;
-  pointer-events: auto;
+/* What takes the focus or is jumped to stops below the header. The two add up to the renderer's own
+   distance above a heading. */
+html {
+  scroll-padding-top: 2.8rem;
 }
 
-/* The menu of a page without scripts; menu.css has its look. */
+.md-typeset :target {
+  --md-scroll-margin: 0.8rem;
+}
+
+/* The menu of a page without scripts and the list of a page's sections; menu.css has their look. */
 .finky-menu {
   display: none;
   padding: 0.3rem 0.8rem 0; /* room for the summary's focus ring under the header */
@@ -121,5 +141,129 @@
 
   .finky-menu {
     display: block;
+  }
+}
+
+/* On a phone the bar and the header share one row, which stays at the top. Nothing else floats: the
+   page's sections are listed above it, and the way back to the top is in the row. The links are a popover in that row, so a browser
+   without popovers does not get this layout. */
+@supports selector(:popover-open) {
+  @media screen and (width < 60em) {
+    .finky-top {
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      display: flex;
+      reading-flow: flex-visual; /* the Tab key follows the row, where the browser can */
+      background: var(--background);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .finky-top .md-header {
+      position: static;
+      flex: 1;
+      min-width: 0;
+      box-shadow: none;
+    }
+
+    /* What is in the row is always in view. Without this, the padding above makes the browser scroll up
+       to it when it takes the focus, and at the top the way back there is gone. */
+    .finky-top * {
+      scroll-margin-top: -2.8rem;
+    }
+
+    /* The copy that the wide screen shows. */
+    .finky-bar .finky-inline {
+      display: none;
+    }
+
+    .md-main > .md-top {
+      display: none;
+    }
+
+    .finky-bar {
+      order: 1;
+      align-self: center;
+      width: auto;
+      padding: 0 0.6rem 0 0;
+      margin: 0;
+    }
+
+    /* The button fills the row's height, so a ring around it would be cut off. */
+    .finky-top .finky-open:focus-visible {
+      outline-offset: -2px;
+    }
+
+    /* A popover stays open when the Tab key leaves it, over the page. While the keyboard's focus is anywhere
+       else it cannot be seen or hit; its links stay in the Tab order, so going back shows it again. A tap or
+       a click elsewhere closes it. */
+    :root:has(:focus-visible):not(:has(.finky-bar :focus-visible)) .finky-links[popover] {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* A short or zoomed screen may not hold every link, and the page does not move this box. */
+    .finky-links {
+      inset: 2.6rem 0.4rem auto auto;
+      max-height: calc(100% - 2.6rem - 0.4rem);
+      overflow-y: auto;
+      margin: 0;
+      font-size: 0.7rem;
+    }
+
+    /* The row's negative margin would leave a focused link partly out of the box. */
+    .finky-top .finky-links a {
+      scroll-margin-top: 0;
+    }
+
+    .md-sidebar--secondary {
+      display: none;
+    }
+
+    /* The renderer only makes the hidden button transparent, and the Tab key would still stop at it. */
+    .finky-top > .md-top[hidden] {
+      visibility: hidden;
+    }
+
+    [dir] .md-top {
+      top: 0.2rem !important;
+      bottom: auto;
+      left: 2.6rem;
+      z-index: 4;
+      padding: 0.55rem;
+      margin: 0;
+      font-size: 0; /* the arrow alone; its words are still its name */
+      box-shadow: none;
+      transform: none;
+    }
+
+    body:has(.md-top:not([hidden])) .md-header__title {
+      margin-left: 2.4rem;
+    }
+  }
+}
+
+/* Such a browser would draw the popover as a plain box, with a button that does nothing. It keeps the
+   renderer's two rows, and the links stand in the bar. */
+@supports not selector(:popover-open) {
+  .finky-bar .finky-open,
+  .finky-bar .finky-links[popover],
+  .finky-top > .md-top {
+    display: none;
+  }
+
+  .finky-bar .finky-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.8rem;
+    padding: 0;
+    border: 0;
+  }
+
+  /* The page's sections are listed above it. */
+  @media screen and (width < 60em) {
+    .md-sidebar--secondary {
+      display: none;
+    }
   }
 }

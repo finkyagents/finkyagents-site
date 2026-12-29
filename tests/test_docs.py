@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build  # noqa: E402
 import build_docs  # noqa: E402
 import check_site  # noqa: E402
+from test_components import Tree, classes, unmarked_text  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "docs-fixture"
 CSS = ROOT / "src" / "assets" / "css"
@@ -23,6 +24,8 @@ PROJECT = {"slug": "finkydeck", "name": "Sample & Co", "repository": "example/sa
 NESTED = "guide/settings/limits/index.html"
 PAGES = ("index.html", NESTED, "404.html")
 TASK = "guide/first-task/index.html"
+NARROW = "screen and (width < 60em)"
+WIDE = "print, (width >= 60em)"
 
 
 def luminance(lightness: float, chroma: float, hue: float) -> float:
@@ -110,6 +113,155 @@ class DocsThemeTest(unittest.TestCase):
             self.assertIn(link, page)
         # The theme alone hides the menu until it is needed, so the style guide shows it.
         self.assertNotIn("display: none", (CSS / "menu.css").read_text(encoding="utf-8"))
+
+    def test_the_sections_of_a_long_page_are_listed_before_it(self) -> None:
+        for base in self.sites:
+            page = self.page(base, TASK)
+            lists = re.findall(r'<details class="finky-menu finky-sections">(.*?)</details>', page, re.DOTALL)
+            self.assertEqual(len(lists), 1)
+            self.assertIn("<summary>On this page</summary>", lists[0])
+            links = re.findall(r'<a href="#([^"]+)">', lists[0])
+            self.assertEqual(links, re.findall(r'<h[2-6] id="([^"]+)"', page), "every heading, in the page's order")
+            self.assertEqual(lists[0].count("<ul>"), 3, "headings of a lower level are nested")
+            self.assertLess(page.index('class="md-header'), page.index("finky-sections"))
+            self.assertLess(page.index("finky-sections"), page.index("<article"))
+
+    def test_a_page_without_sections_has_no_control_for_them(self) -> None:
+        for name in ("index.html", "404.html"):
+            self.assertNotIn("finky-sections", self.page("/", name))
+
+    def test_the_site_s_links_are_inline_where_there_is_room_and_in_a_popover_on_a_phone(self) -> None:
+        for base in self.sites:
+            for name in PAGES:
+                page = self.page(base, name)
+                button = re.findall(r'<button type="button" class="finky-open" popovertarget="([^"]+)">(.*?)</button>', page, re.DOTALL)
+                self.assertEqual(len(button), 1)
+                self.assertRegex(button[0][1], r'<img [^>]*alt="FinkyAgents"[^>]*>\s*v9\.8\.7')
+                inline = re.findall(r'<div class="finky-links finky-inline">(.*?)</div>', page, re.DOTALL)
+                popover = re.findall(rf'<div class="finky-links" id="{button[0][0]}" popover>(.*?)</div>', page, re.DOTALL)
+                self.assertEqual((len(inline), len(popover)), (1, 1))
+                for address in (f'href="{base}"', f'href="{base}#projects"', f'href="{base}#finkydeck"', "tree/v9.8.7"):
+                    counts = (page.count(address), inline[0].count(address), popover[0].count(address))
+                    self.assertEqual(counts, (2, 1, 1), address)
+
+    def media(self, query: str) -> str:
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        indent, body = re.findall(rf"^( *)@media {re.escape(query)} \{{(\n.*?)^\1\}}$", styles, re.MULTILINE | re.DOTALL)[0]
+        return body.replace("\n" + indent, "\n")
+
+    def supports(self, condition: str) -> str:
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        self.assertIn(f"\n@supports {condition} {{\n", styles)
+        return styles.split(f"\n@supports {condition} {{\n")[1].split("\n}\n")[0]
+
+    def test_each_width_shows_one_set_of_the_site_s_links(self) -> None:
+        # A popover that is open when the screen widens stays over the page unless it is not shown at all.
+        wide = self.media(WIDE)
+        self.assertRegex(wide, r"\.finky-bar \.finky-open,\s*\.finky-bar \.finky-links\[popover\],[^{}]*\{\s*display: none;")
+        self.assertRegex(wide, r"\.finky-bar \.finky-links \{\s*display: flex;")
+        self.assertRegex(self.media(NARROW), r"\.finky-bar \.finky-inline \{\s*display: none;")
+
+    def test_no_width_shows_both_sets_of_the_site_s_links(self) -> None:
+        # Zoom gives widths between whole pixels, so the two queries have to meet with nothing between.
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        queries = [query for query in re.findall(r"@media ([^{]+) \{", styles) if "em)" in query and "76." not in query]
+        self.assertEqual((queries[0], set(queries)), (WIDE, {WIDE, NARROW}))
+
+    def test_a_phone_gets_the_popover_s_layout_only_where_there_are_popovers(self) -> None:
+        # A browser without them draws the popover as a plain box, and its button does nothing.
+        self.assertIn(f"@media {NARROW} {{", self.supports("selector(:popover-open)"))
+        fallback = self.supports("not selector(:popover-open)")
+        self.assertRegex(
+            fallback,
+            r"\.finky-bar \.finky-open,\s*\.finky-bar \.finky-links\[popover\],\s*\.finky-top > \.md-top \{\s*display: none;",
+        )
+        self.assertRegex(fallback, r"\.finky-bar \.finky-links \{\s*display: flex;\s*flex-wrap: wrap;")
+        # The section list is there, so the renderer's floating button for the same is not.
+        self.assertRegex(fallback, r"@media screen and \(width < 60em\) \{\s*\.md-sidebar--secondary \{\s*display: none;")
+
+    def test_the_popover_ends_inside_the_screen_and_scrolls(self) -> None:
+        # On a short or zoomed screen the last link would be below it, and the page does not move the box.
+        box = re.findall(r"\n  \.finky-links \{([^{}]*)\}", self.media(NARROW))
+        self.assertEqual(len(box), 1)
+        top = re.findall(r"inset: ([\d.]+)rem ", box[0])[0]
+        self.assertRegex(box[0], rf"max-height: calc\(100% - {top}rem - [\d.]+rem\);")
+        self.assertIn("overflow-y: auto;", box[0])
+        # The room that the header's row gives back would keep a link scrolled out of the box.
+        self.assertRegex(self.media(NARROW), r"\.finky-top \.finky-links a \{\s*scroll-margin-top: 0;")
+
+    def test_the_popover_does_not_cover_what_the_keyboard_has_moved_to(self) -> None:
+        # A popover stays open when the Tab key leaves it, over whatever is below the header. It cannot
+        # be seen or hit while the keyboard's focus is outside the bar, and its links stay in the Tab order.
+        self.assertRegex(
+            self.media(NARROW),
+            r":root:has\(:focus-visible\):not\(:has\(\.finky-bar :focus-visible\)\) \.finky-links\[popover\] \{\s*opacity: 0;\s*pointer-events: none;\s*\}",
+        )
+
+    def test_back_to_top_is_reached_from_the_row_at_the_top_of_a_phone(self) -> None:
+        for name in (NESTED, TASK):
+            page = self.page("/", name)
+            header, rest = page.split('<div class="md-container"')
+            self.assertEqual((header.count('data-md-component="top"'), rest.count('data-md-component="top"')), (1, 1))
+            self.assertLess(header.index('class="finky-top"'), header.index('data-md-component="top"'))
+        self.assertRegex(self.media(NARROW), r"\.md-main > \.md-top \{\s*display: none;")
+        self.assertRegex(self.media(WIDE), r"\.finky-top > \.md-top[^{}]*\{\s*display: none;")
+        # Without scripts it would only be an unseen stop for the Tab key in that row.
+        self.assertRegex((CSS / "docs.css").read_text(encoding="utf-8"), r"\.no-js \.finky-top > \.md-top \{\s*display: none;")
+
+    def test_the_tab_key_passes_the_way_back_to_the_top_while_it_is_not_shown(self) -> None:
+        # The renderer only makes the hidden button transparent, so it would still take the focus.
+        self.assertRegex(self.media(NARROW), r"\.finky-top > \.md-top\[hidden\] \{\s*visibility: hidden;")
+
+    def test_focus_in_the_header_row_leaves_the_page_where_it_is(self) -> None:
+        # The room kept for the row must not apply to what is in it, or the browser scrolls to the top.
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        padding = re.findall(r"scroll-padding-top: ([\d.]+rem);", styles)
+        self.assertEqual(len(padding), 1)
+        self.assertIn(f".finky-top * {{\n    scroll-margin-top: -{padding[0]};", self.media(NARROW))
+
+    def test_a_phone_has_one_header_row_that_stays_at_the_top(self) -> None:
+        narrow = self.media(NARROW)
+        row = re.findall(r"\n  \.finky-top \{([^{}]*)\}", narrow)
+        self.assertEqual(len(row), 1)
+        for declaration in ("position: sticky;", "top: 0;", "display: flex;"):
+            self.assertIn(declaration, row[0])
+        self.assertNotRegex(row[0], r"flex-(?:direction|wrap|flow)")
+        self.assertRegex(narrow, r"\.finky-top \.md-header \{\s*position: static;\s*flex: 1;\s*min-width: 0;")
+        self.assertRegex(narrow, r"\.finky-bar \{\s*order: 1;\s*align-self: center;\s*width: auto;")
+
+    def test_the_site_s_links_and_the_renderer_s_header_are_in_the_row_that_stays(self) -> None:
+        for name in (*PAGES, TASK):
+            rows = [part for part in Tree(self.page("/", name)).root.iter() if "finky-top" in classes(part)]
+            self.assertEqual(len(rows), 1, name)
+            parts = [kind for child in rows[0] for kind in classes(child) if kind in ("finky-bar", "md-header")]
+            self.assertEqual(parts, ["finky-bar", "md-header"], name)
+
+    def test_no_control_floats_over_the_text_on_a_narrow_screen(self) -> None:
+        styles = (CSS / "docs.css").read_text(encoding="utf-8")
+        narrow = self.media(NARROW)
+        self.assertRegex(narrow, r"\.md-sidebar--secondary \{\s*display: none;")
+        # The way back to the top is in the row that stays at the top, beside the guide menu.
+        self.assertRegex(narrow, r"\.md-top \{\s*top: [\d.]+rem !important;\s*bottom: auto;")
+        self.assertRegex(styles, r"scroll-padding-top: [\d.]+rem;")
+
+    def test_the_style_guide_shows_the_section_list_and_the_site_s_links(self) -> None:
+        guide = (self.sites["/"] / "styleguide" / "index.html").read_text(encoding="utf-8")
+        self.assertRegex(guide, r'<details class="finky-menu">\s*<summary>On this page</summary>')
+        target = re.findall(r'class="finky-open" popovertarget="([^"]+)"', guide)
+        self.assertEqual(len(target), 1)
+        self.assertIn(f'<div class="finky-links" id="{target[0]}" popover>', guide)
+
+    def test_the_style_guide_s_new_samples_wait_for_approved_wording(self) -> None:
+        guide = Tree((self.sites["/"] / "styleguide" / "index.html").read_text(encoding="utf-8")).root
+        lists = [part for part in guide.iter("details") if "On this page" in unmarked_text(part)]
+        links = [part for part in guide.iter("div") if part.get("id") == "sample-links"]
+        self.assertEqual((len(lists), len(links)), (1, 1))
+        # "On this page" is the renderer's own title of the list.
+        self.assertEqual(unmarked_text(lists[0]), ["On this page"])
+        self.assertEqual(unmarked_text(links[0]), [])
+        for part in (*lists[0].iter(), *links[0].iter()):
+            if "placeholder" in classes(part):
+                self.assertTrue("".join(part.itertext()).startswith("Placeholder"))
 
     def test_icons_on_the_accent_colour_can_be_seen(self) -> None:
         styles, tokens = ((CSS / name).read_text(encoding="utf-8") for name in ("docs.css", "tokens.css"))

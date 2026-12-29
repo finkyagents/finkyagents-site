@@ -14,6 +14,21 @@
     {% endfor %}
   </ul>
 {% endmacro %}
+{% macro outline(sections) %}
+  <ul>
+    {% for section in sections %}
+      <li><a href="{{ section.url }}"><span>{{ section.content }}</span></a>{% if section.children %}{{ outline(section.children) }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+{% macro site_links() %}
+  <a class="finky-logo" href="{{ hub }}">
+    <img src="{{ hub }}assets/img/logo-light.png" alt="FinkyAgents" width="526" height="64">
+  </a>
+  <a href="{{ hub }}#projects">Projects</a>
+  <a href="{{ config.extra.product_url }}">About {{ config.site_name | e }}</a>
+  <a href="{{ config.extra.release_url }}">{{ config.extra.release_tag }} on GitHub</a>
+{% endmacro %}
 {% block extrahead %}
   {#- Of the renderer's pages, only the 404 page has no canonical address. -#}
   {% if config.extra.noindex or not page.canonical_url %}<meta name="robots" content="noindex">{% endif %}
@@ -22,15 +37,21 @@
   <link rel="stylesheet" href="{{ hub }}assets/css/menu.css">
 {% endblock %}
 {% block header %}
-  <nav class="finky-bar md-grid" aria-label="Main">
-    <a class="finky-logo" href="{{ hub }}">
-      <img src="{{ hub }}assets/img/logo-light.png" alt="FinkyAgents" width="526" height="64">
-    </a>
-    <a href="{{ hub }}#projects">Projects</a>
-    <a href="{{ config.extra.product_url }}">About {{ config.site_name | e }}</a>
-    <a href="{{ config.extra.release_url }}">{{ config.extra.release_tag }} on GitHub</a>
-  </nav>
-  {{ super() }}
+  {% import "partials/language.html" as lang with context %}
+  <div class="finky-top">
+    <nav class="finky-bar md-grid" aria-label="Main">
+      {#- A popover stays over the page when the screen widens, so the wide screen has its own set. -#}
+      <div class="finky-links finky-inline">{{ site_links() }}</div>
+      <button type="button" class="finky-open" popovertarget="finky-links">
+        <img src="{{ hub }}assets/img/logo-light.png" alt="FinkyAgents" width="526" height="64">
+        {{ config.extra.release_tag }}
+      </button>
+      <div class="finky-links" id="finky-links" popover>{{ site_links() }}</div>
+    </nav>
+    {{ super() }}
+    {#- A second button back to the top: a phone's is in this row, also for the Tab key. -#}
+    {% include "partials/top.html" %}
+  </div>
   {% if nav %}
     <noscript>
       <details class="finky-menu">
@@ -38,5 +59,15 @@
         <nav aria-label="Menu">{{ tree(nav.items) }}</nav>
       </details>
     </noscript>
+  {% endif %}
+  {#- The page's title is the first entry and holds the others, unless the page has none. -#}
+  {% set sections = page.toc %}
+  {% set first = sections | first %}
+  {% if first and first.level == 1 %}{% set sections = first.children %}{% endif %}
+  {% if sections %}
+    <details class="finky-menu finky-sections">
+      <summary>{{ lang.t("toc") }}</summary>
+      <nav aria-label="{{ lang.t("toc") }}">{{ outline(sections) }}</nav>
+    </details>
   {% endif %}
 {% endblock %}

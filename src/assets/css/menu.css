@@ -1,5 +1,6 @@
-/* The docs menu, a disclosure of the pages. Sizes follow its own text, which the docs theme and the
-   style guide set differently. */
+/* The docs' disclosures: the menu of the pages, the list of a page's sections, and the links to the
+   site behind the release. Sizes follow their own text, which the docs theme and the style guide set
+   differently. */
 .finky-menu {
   summary {
     min-height: 3.15em;
@@ -22,5 +23,56 @@
 
   [aria-current] {
     font-weight: 700;
+  }
+}
+
+/* The button that opens the links to the site: the mark from the logo, the release and an arrow. */
+.finky-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: 3.15em;
+  padding: 0;
+  font: inherit;
+  color: var(--foreground);
+  background: none;
+  border: 0;
+  white-space: nowrap;
+  cursor: pointer;
+
+  img {
+    width: 1.7em;
+    height: 1.7em;
+    object-fit: cover;
+    object-position: left; /* the mark is the logo's first square */
+  }
+
+  &::after {
+    width: 0.4em;
+    height: 0.4em;
+    margin: 0 0.2em 0.2em;
+    border: solid;
+    border-width: 0 0.12em 0.12em 0;
+    content: "";
+    rotate: 45deg;
+  }
+}
+
+.finky-links {
+  padding: 0.5em 1.15em;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+
+  a {
+    display: flex;
+    align-items: center;
+    min-height: 3.15em;
+  }
+
+  img {
+    width: auto;
+    height: 1.7em;
   }
 }
