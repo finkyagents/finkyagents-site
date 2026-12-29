@@ -34,6 +34,16 @@ for name, pin in (argument.split("==") for argument in sys.argv[1:]):
 sys.argv = ["zensical", "build", "--clean", "--strict"]
 runpy.run_module("zensical", run_name="__main__")
 """
+# The search box's styles are text inside the renderer's script, in a shadow tree that no stylesheet of the
+# site reaches. Behind the open box its panel lets the page through, and over a picture its captions would be
+# lost, so there the page's own colour lies behind it. The label of the tags is faded twice over.
+SEARCH_STYLES = (
+    (
+        ".r::backdrop{background:#0000}",
+        ".r::backdrop{background:#0000}.r[open]::backdrop{background:var(--md-default-bg-color)}",
+    ),
+    (".X{margin:4px 0 0;opacity:.5}", ".X{margin:4px 0 0}"),
+)
 
 
 def configuration(project: dict, tag: str, base: str, site_url: str, noindex: bool) -> str:
@@ -114,6 +124,20 @@ def replace(source: Path, target: Path) -> Path:
     return shutil.copytree(source, target)
 
 
+def mend_search(site: Path) -> None:
+    """Change the search box's styles in a rendered site. A renderer that writes them otherwise is refused."""
+    bundles = list(site.glob("assets/javascripts/bundle.*.js"))
+    for bundle in bundles:
+        script = bundle.read_bytes()
+        for old, new in SEARCH_STYLES:
+            if script.count(old.encode()) != 1:
+                raise BuildError(f"{bundle.name}: the search box is not styled as expected, at {old}")
+            script = script.replace(old.encode(), new.encode())
+        bundle.write_bytes(script)
+    if not bundles:
+        raise BuildError("the renderer wrote no script for the search box")
+
+
 def render(name: str, config: str, docs: Path, target: Path) -> Path:
     """Render a folder of docs into the target and return it."""
     pins = pinned_renderer()
@@ -126,6 +150,7 @@ def render(name: str, config: str, docs: Path, target: Path) -> Path:
         run = subprocess.run(command, cwd=work, capture_output=True, text=True, encoding="utf-8")  # noqa: S603  a fixed command
         if run.returncode:
             raise BuildError(f"the docs of {name} do not build:\n{run.stdout}{run.stderr}")
+        mend_search(work / "site")
         return replace(work / "site", target)
 
 

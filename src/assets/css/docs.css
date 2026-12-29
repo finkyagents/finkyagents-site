@@ -54,14 +54,6 @@
   --color-backdrop: from var(--background) r g b;
 }
 
-/* The search box is a shadow tree on a plain element that the renderer appends to the body. Its panel lets
-   the page show through, and over a picture its captions would be lost. While the box has the focus, that
-   element matches and covers the page with its own colour. */
-body > div:focus {
-  width: 100%;
-  background: var(--background);
-}
-
 /* On a wide screen the bar and the renderer's header are two rows, and the header alone stays at the
    top: the box around both must not hold it. */
 .finky-top {

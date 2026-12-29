@@ -93,7 +93,7 @@ base-uri 'self'; form-action 'none'; object-src 'none'
 ```
 
 The script hashes are those of the trusted page, never of the page itself. The style hash is `STYLE` in
-`check_docs.py`: the one rule the renderer's search box inserts. An image on another host does not load.
+`check_docs.py`: the one rule the renderer's search box inserts, with the two changes `build_docs.py` makes to it. An image on another host does not load.
 
 ## Promote the docs into the site
 
@@ -151,7 +151,8 @@ them, with their hashes. To move, set the version in the `docs` dependency group
 Then:
 
 1. Run `sh scripts/check.sh`. The tests fail when a block, a class or a variable the theme uses is gone,
-   and when the search box inserts another style rule than `STYLE` names.
+   and when the search box inserts another style rule than `STYLE` names. The build refuses a search box whose
+   styles no longer hold what `SEARCH_STYLES` in `build_docs.py` replaces.
 2. Build the sample docs and open them at 1440×900 and 390×844, in both themes, with scripts on and
    off, and read the console: the content policy may refuse only the image on another host. Use the search, the copy button and, on the narrow screen, the menu, the section list, the links behind
    the release and the button back to the top, and go through the page with the Tab key.
@@ -167,10 +168,10 @@ Then:
   both show. Images are never recoloured.
 - The tints of admonitions are the renderer's own colours, not the site's. So are their icons, with a layer of
   the site's text colour over them.
-- The panel of the search box is translucent. While the box has the focus, and only then, the page behind it is
-  covered with the background colour, through the element the renderer appends to the body to hold it. With the
-  focus in the browser's own controls the box stays open without the cover, and its faint captions over a picture
-  can fall below AA contrast. The stylesheet cannot tell that the box is open, and the docs add no script for it.
+- The panel of the search box is translucent, and no stylesheet of the site reaches inside the box.
+  `build_docs.py` changes two of its styles in the renderer's script, for the pages and their trusted build alike:
+  behind the open box lies the background colour, so the page does not show through, and the label of the tags
+  is not faded twice. A renderer that writes those styles otherwise is refused.
 - The search box and most tints need a browser that knows `light-dark()` and relative colours.
 - Pages are listed in the order of their file names.
 - Mermaid diagrams are off, because the renderer loads their script from another host. For the same

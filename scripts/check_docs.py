@@ -26,8 +26,9 @@ from typing import NamedTuple
 
 from build import CANDIDATE
 
-# The one style rule the renderer's search box inserts. It moves with the renderer; a test looks for it there.
-STYLE = "sha256-zV3MQ6fgtrLsb57hODGckspIoXP1cxpLFmTHZ7TV13k="
+# The one style rule the renderer's search box inserts, as build_docs.py leaves it. It moves with both; a test
+# looks for it in the rendered script.
+STYLE = "sha256-oBrsniX4LEkGlfvV+bGtwHRlGWm1EL4PJEaxTSkRxY0="
 # How each kind of image starts. The name alone does not say what a file is.
 RASTER = {
     ".png": rb"\x89PNG\r\n\x1a\n",
