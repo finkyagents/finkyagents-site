@@ -192,6 +192,14 @@ html {
     outline-offset: -2px;
   }
 
+  /* A popover stays open when the Tab key leaves it, over the page. While the keyboard's focus is anywhere
+     else it cannot be seen or hit; its links stay in the Tab order, so going back shows it again. A tap or
+     a click elsewhere closes it. */
+  :root:has(:focus-visible):not(:has(.finky-bar :focus-visible)) .finky-links[popover] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
   .finky-links {
     inset: 2.6rem 0.4rem auto auto;
     margin: 0;
