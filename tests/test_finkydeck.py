@@ -13,7 +13,7 @@ from test_components import ROOT, Tree, build, classes, tab_stops, text
 
 REPOSITORY = "https://github.com/finkyagents/finkydeck-vscode"
 LISTING = "https://marketplace.visualstudio.com/items?itemName=finkyagents.finkydeck"
-# docs/images/finkydeck-mark.svg as v0.4.0 has it.
+# docs/images/finkydeck-mark.svg as v0.5.0 has it.
 MARK = "3faff96d5c63667d76b93de6954c4a1869f7577cd64a02012c1b0578b91ad695"
 
 
@@ -47,10 +47,10 @@ class NewerCommitTest(unittest.TestCase):
             self.checkout = Path(folder) / "finkydeck-vscode"
             self.checkout.mkdir()
             self.git("init", "-q", "-b", "main")
-            self.commit("0.4.0")
-            self.git("tag", "v0.4.0")
-            before = built(site)
             self.commit("0.5.0")
+            self.git("tag", "v0.5.0")
+            before = built(site)
+            self.commit("0.6.0")
             # The build starts no program and opens no connection, so it has no other way to the commit.
             forbidden = AssertionError("the build reached outside its sources")
             with mock.patch("subprocess.Popen", side_effect=forbidden), mock.patch("socket.socket", side_effect=forbidden):
@@ -133,7 +133,8 @@ class FinkyDeckPageTest(unittest.TestCase):
         _, change, decision = self.stages()
         self.assertIn("Linting, the tests and the review are optional", text(change))
         choices = {text(next(choice.iter("strong"))): text(choice) for choice in next(decision.iter("ul"))}
-        self.assertEqual(list(choices), ["Accept: open pull request", "Send back for another round", "Reject, keep branch", "Merge pull request"])
+        self.assertEqual(list(choices), ["Accept: open pull request", "Send back", "Reject, keep branch", "Merge pull request"])
+        self.assertTrue(choices["Reject, keep branch"].startswith("Reject, keep branch, under More."), "it has no button of its own")
         self.assertIn("with anything not committed in it", choices["Reject, keep branch"])
         self.assertIn("as a second decision", choices["Merge pull request"])
 
@@ -266,6 +267,21 @@ class FinkyDeckPageTest(unittest.TestCase):
         findings = {text(line) for line in lines if (line.get("class"), line.get("x")) == ("strong", "32")}
         self.assertIn(verdict, shown)
         self.assertTrue(findings & set(shown), "the example shows no finding")
+
+    def test_the_example_and_the_picture_have_the_buttons_of_the_release_under_the_task(self) -> None:
+        buttons = ["Accept: open pull request", "Send back", "More"]
+        frame = next(part for part in self.main.iter("div") if "example-frame" in classes(part))
+        head, controls, *_ = frame
+        self.assertIn("example-head", classes(head))
+        self.assertIn("example-controls", classes(controls), "the buttons are not a part of the task's heading")
+        self.assertEqual([text(control) for control in controls], buttons)
+        drawing = ElementTree.fromstring((self.out / "assets/img/finkydeck/task-page.svg").read_text(encoding="utf-8"))
+        rows = [(float(part.get("y", 0)), text(part)) for part in drawing.iter("{http://www.w3.org/2000/svg}text")]
+        tabs = next(y for y, label in rows if label == "Report")
+        verdict = next(y for y, label in rows if label.startswith("Codex APPROVED"))
+        self.assertEqual([label for y, label in rows if tabs < y < verdict], buttons)
+        picture = next(image for image in self.main.iter("img") if "task-page" in image.get("src", ""))
+        self.assertIn("the Accept, Send back and More buttons", picture.get("alt", ""))
 
     def test_the_example_does_not_let_ready_pass_for_tested(self) -> None:
         example = next(part for part in self.main.iter("figure") if "example" in classes(part))
