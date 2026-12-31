@@ -13,8 +13,36 @@ from test_components import ROOT, Tree, build, classes, tab_stops, text
 
 REPOSITORY = "https://github.com/finkyagents/finkydeck-vscode"
 LISTING = "https://marketplace.visualstudio.com/items?itemName=finkyagents.finkydeck"
-# docs/images/finkydeck-mark.svg as v0.4.0 has it.
+# docs/images/finkydeck-mark.svg as v0.5.0 has it.
 MARK = "3faff96d5c63667d76b93de6954c4a1869f7577cd64a02012c1b0578b91ad695"
+
+
+# docs/images/task-page.png as v0.5.0 has it, and the lines of it that the page writes out as text.
+SCREENSHOT = "7c9510f09d3831b5594a9ff453ab0e5e7f8a1af92a2b7f02e4c86894e6aaf126"
+SHOWN = {
+    "Add rate limiting to the public API",
+    "Ready to accept, Codex approved",
+    "app · Development",
+    "Codex APPROVED, round 2: The limiter is correct; two suggestions on the header and the tests.",
+    "suggestion · src/limits.ts:41",
+    "Retry-After rounds down to whole seconds",
+    "A client that waits exactly that long can arrive just before the refill.",
+    "suggestion · src/limits.test.ts:12",
+    "No test covers a bucket that refills mid-window",
+    "A refill bug would still pass the suite.",
+}
+PICTURE = "/assets/img/finkydeck/task-page.png"
+
+
+def as_shown(element: ElementTree.Element) -> str:
+    """A line of the page's example as the screenshot has it, without the note that the data is made up."""
+    return text(element).removesuffix(" · made-up data")
+
+
+def png_size(path: Path) -> tuple[str, str]:
+    """The width and height in the header of a PNG file, as the attributes of a picture write them."""
+    header = path.read_bytes()[:24]
+    return str(int.from_bytes(header[16:20])), str(int.from_bytes(header[20:24]))
 
 
 def built(site: Path) -> tuple[str, str]:
@@ -47,10 +75,10 @@ class NewerCommitTest(unittest.TestCase):
             self.checkout = Path(folder) / "finkydeck-vscode"
             self.checkout.mkdir()
             self.git("init", "-q", "-b", "main")
-            self.commit("0.4.0")
-            self.git("tag", "v0.4.0")
-            before = built(site)
             self.commit("0.5.0")
+            self.git("tag", "v0.5.0")
+            before = built(site)
+            self.commit("0.6.0")
             # The build starts no program and opens no connection, so it has no other way to the commit.
             forbidden = AssertionError("the build reached outside its sources")
             with mock.patch("subprocess.Popen", side_effect=forbidden), mock.patch("socket.socket", side_effect=forbidden):
@@ -121,21 +149,29 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertTrue(links[2][-1].endswith("docs/first-task.md#what-each-button-does"))
 
     def test_each_stage_has_a_detail_of_the_task_in_the_opening(self) -> None:
-        drawing = ElementTree.fromstring((self.out / "assets/img/finkydeck/task-page.svg").read_text(encoding="utf-8"))
-        drawn = {text(part) for part in drawing.iter("{http://www.w3.org/2000/svg}text")}
         for stage in self.stages():
-            details = [text(line) for note in stage.iter("div") if "example-note" in classes(note) for line in note]
+            details = [as_shown(line) for note in stage.iter("div") if "example-note" in classes(note) for line in note]
             self.assertTrue(details, text(stage))
-            self.assertLessEqual(set(details), drawn)
+            self.assertLessEqual(set(details), SHOWN)
         self.assertIn("made-up data", text(self.stages()[0]))
 
     def test_the_stages_tell_optional_steps_and_separate_decisions_apart(self) -> None:
         _, change, decision = self.stages()
         self.assertIn("Linting, the tests and the review are optional", text(change))
         choices = {text(next(choice.iter("strong"))): text(choice) for choice in next(decision.iter("ul"))}
-        self.assertEqual(list(choices), ["Accept: open pull request", "Send back for another round", "Reject, keep branch", "Merge pull request"])
+        self.assertEqual(list(choices), ["Accept: open pull request", "Send back", "Reject, keep branch", "Merge pull request"])
+        self.assertTrue(choices["Reject, keep branch"].startswith("Reject, keep branch, under More."), "it has no button of its own")
         self.assertIn("with anything not committed in it", choices["Reject, keep branch"])
+        # The deck's App may not push a change to a workflow, so Accept can hold the task.
+        held = "If it holds the task over GitHub Actions workflows instead, run the git push it shows, then press Retry and Accept."
+        self.assertIn(held, choices["Accept: open pull request"])
         self.assertIn("as a second decision", choices["Merge pull request"])
+        # GitHub refuses that merge from the deck's App.
+        self.assertIn("changes a GitHub Actions workflow, you merge it on GitHub", choices["Merge pull request"])
+
+    def test_the_summary_names_both_ways_to_start_a_task(self) -> None:
+        for way in ("from a GitHub Project board", "or a task you write"):
+            self.assertIn(way, self.project["summary"])
 
     def test_review_is_asked_only_for_what_the_task_has(self) -> None:
         # Skipped tests leave no Tests tab, and a skipped review, also after failed tests, no findings.
@@ -234,13 +270,25 @@ class FinkyDeckPageTest(unittest.TestCase):
     def test_pictures_come_from_this_site_with_their_size_and_an_alternative(self) -> None:
         pictures = [image for figure in self.main.iter("figure") for image in figure.iter("img")]
         self.assertTrue(pictures)
+        sources = [source for figure in self.main.iter("figure") for source in figure.iter("source")]
+        for picture in pictures + sources:
+            address = picture.get("src") or picture.get("srcset", "")
+            self.assertTrue(address.startswith("/assets/img/finkydeck/"), address)
+            file = self.out / address.removeprefix("/")
+            self.assertEqual((picture.get("width"), picture.get("height")), png_size(file))
+            self.assertLess(file.stat().st_size, 200_000, address)
         for picture in pictures:
-            self.assertTrue(picture.get("src", "").startswith("/assets/img/finkydeck/"))
-            drawing = (self.out / picture.get("src", "").removeprefix("/")).read_text(encoding="utf-8")
-            size = ElementTree.fromstring(drawing)
-            self.assertEqual((picture.get("width"), picture.get("height")), (size.get("width"), size.get("height")))
-            self.assertIn("prefers-color-scheme: dark", drawing)
             self.assertTrue(picture.get("alt"))
+
+    def test_the_picture_is_the_screenshot_of_the_release_with_a_closer_crop_for_phones(self) -> None:
+        self.assertEqual(hashlib.sha256((ROOT / "src" / PICTURE.removeprefix("/")).read_bytes()).hexdigest(), SCREENSHOT)
+        frame = next(self.section("inspect").iter("picture"))
+        source, image = frame
+        self.assertEqual((source.tag, image.tag, image.get("src")), ("source", "img", PICTURE))
+        self.assertEqual(source.get("media"), "(width < 41rem)")
+        # Narrow enough for the buttons to be read on a phone.
+        self.assertLess(int(source.get("width", "0")), int(image.get("width", "0")) / 2)
+        self.assertFalse((self.out / "assets/img/finkydeck/task-page.svg").exists(), "the redrawn picture is retired")
 
     def test_the_opening_shows_the_product_its_install_link_and_an_example(self) -> None:
         opening = next(self.main.iter("section"))
@@ -256,16 +304,23 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertIn("made-up data", text(example.findall("figcaption")[0]))
         frame = next(part for part in example if "example-frame" in classes(part))
         self.assertEqual(tab_stops(frame), [])
-        drawing = ElementTree.fromstring((self.out / "assets/img/finkydeck/task-page.svg").read_text(encoding="utf-8"))
-        drawn = {text(part) for part in drawing.iter("{http://www.w3.org/2000/svg}text")}
-        shown = [text(part) for part in frame.iter() if part.tag in {"p", "span"} and "example-controls" not in classes(part)]
-        self.assertLessEqual(set(shown), drawn)
+        controls = [part for part in frame.iter() if "example-controls" in classes(part)]
+        buttons = {button for row in controls for button in row.iter()}
+        shown = {as_shown(part) for part in frame.iter() if part.tag in {"p", "span"} and part not in buttons}
+        self.assertLessEqual(shown, SHOWN)
         # The task's title and buttons alone would not show a review.
-        lines = list(drawing.iter("{http://www.w3.org/2000/svg}text"))
-        verdict = next(text(line) for line in lines if text(line).startswith("Codex APPROVED"))
-        findings = {text(line) for line in lines if (line.get("class"), line.get("x")) == ("strong", "32")}
-        self.assertIn(verdict, shown)
-        self.assertTrue(findings & set(shown), "the example shows no finding")
+        self.assertTrue([line for line in shown if line.startswith("Codex APPROVED")])
+        self.assertIn("Retry-After rounds down to whole seconds", shown)
+
+    def test_the_example_and_the_picture_have_the_buttons_of_the_release_under_the_task(self) -> None:
+        buttons = ["Accept: open pull request", "Send back", "More"]
+        frame = next(part for part in self.main.iter("div") if "example-frame" in classes(part))
+        head, controls, *_ = frame
+        self.assertIn("example-head", classes(head))
+        self.assertIn("example-controls", classes(controls), "the buttons are not a part of the task's heading")
+        self.assertEqual([text(control) for control in controls], buttons)
+        picture = next(image for image in self.main.iter("img") if "task-page" in image.get("src", ""))
+        self.assertIn("the Accept, Send back and More buttons", picture.get("alt", ""))
 
     def test_the_example_does_not_let_ready_pass_for_tested(self) -> None:
         example = next(part for part in self.main.iter("figure") if "example" in classes(part))
@@ -273,7 +328,7 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertIn("It does not mean that tests passed.", text(example))
 
     def test_the_full_picture_is_shown_once_and_opens_at_full_size_under_what_to_inspect(self) -> None:
-        picture = "/assets/img/finkydeck/task-page.svg"
+        picture = PICTURE
         inspect = self.section("inspect")
         for part in (self.main, inspect):
             self.assertEqual([image.get("src") for image in part.iter("img")].count(picture), 1)

@@ -28,12 +28,12 @@
 slug = "finkydeck"
 name = "FinkyDeck"
 status = "preview"
-summary = "FinkyDeck runs coding agents from a GitHub Project board, inside VS Code."
+summary = "FinkyDeck runs coding agents inside VS Code, from a GitHub Project board or a task you write."
 repository = "finkyagents/finkydeck-vscode"
-release_tag = "v0.4.0"
-docs_fallback = "https://github.com/finkyagents/finkydeck-vscode/tree/v0.4.0/docs"
-docs_tag = "v0.4.0"
-docs_commit = "eb94834b7528fed2729e9d2cb077fce15e0646a3"
+release_tag = "v0.5.0"
+docs_fallback = "https://github.com/finkyagents/finkydeck-vscode/tree/v0.5.0/docs"
+docs_tag = "v0.5.0"
+docs_commit = "c856430d6157b48b41efdab51e7e139a22c6daa6"
 logo = "/assets/img/finkydeck/finkydeck-mark.svg"
 page = true
 featured = true
