@@ -39,8 +39,8 @@
             <p class="example-title">Add rate limiting to the public API</p>
             <p class="example-status">Ready to accept, Codex approved</p>
             <p class="example-quiet">app · Development · made-up data</p>
-            <p class="example-controls"><span>Accept: open pull request</span> <span>Send back for another round</span> <span>Reject, keep branch</span></p>
           </div>
+          <p class="example-controls"><span>Accept: open pull request</span> <span>Send back</span> <span class="example-more">More</span></p>
           <p><strong>Codex APPROVED</strong>, round 2: The limiter is correct; two suggestions on the header and the tests.</p>
           <div class="example-note">
             <p class="example-quiet">suggestion · src/limits.ts:41</p>
@@ -87,8 +87,8 @@
           </div>
           <ul>
             <li><strong>Accept: open pull request</strong>. After you confirm, the deck pushes the branch and opens a pull request.</li>
-            <li><strong>Send back for another round</strong>. You say what to change.</li>
-            <li><strong>Reject, keep branch</strong>. The task ends. Its session is stopped and its worktree removed, with anything not committed in it.</li>
+            <li><strong>Send back</strong>. You say what to change.</li>
+            <li><strong>Reject, keep branch</strong>, under <strong>More</strong>. The task ends. Its session is stopped and its worktree removed, with anything not committed in it.</li>
             <li><strong>Merge pull request</strong>. Only once the pull request is open, as a second decision.</li>
           </ul>
           <p><a href="{{ guide docs/first-task.md#what-each-button-does }}">What each button does</a></p>
@@ -155,7 +155,7 @@
       <h2 id="inspect">What to inspect</h2>
       <p>Ready means that the work waits for you. It does not mean that tests passed. Read the report and the changes. Check the test results in the Tests tab and the reviewer's findings, where there are any. Then accept the work, send it back or reject it. If your project's lint command failed, the status line says that first.</p>
       <figure class="figure">
-        <img src="/assets/img/finkydeck/task-page.svg" alt="A task page ready for review: its status, the Accept, Send back and Reject buttons, and the reviewer's two findings, each with a file and line" width="960" height="640" loading="lazy">
+        <img src="/assets/img/finkydeck/task-page.svg" alt="A task page ready for review: its status, the Accept, Send back and More buttons, and the reviewer's two findings, each with a file and line" width="960" height="640" loading="lazy">
         <figcaption class="text-muted">A task page with made-up data. The reviewer approved this work; its test result is in the Tests tab. <a href="/assets/img/finkydeck/task-page.svg">Open the picture at full size</a>.</figcaption>
       </figure>
       <div class="table-scroll" role="region" aria-labelledby="tests-caption" tabindex="0">
