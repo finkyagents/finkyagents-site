@@ -137,6 +137,12 @@ class FinkyDeckPageTest(unittest.TestCase):
         self.assertTrue(choices["Reject, keep branch"].startswith("Reject, keep branch, under More."), "it has no button of its own")
         self.assertIn("with anything not committed in it", choices["Reject, keep branch"])
         self.assertIn("as a second decision", choices["Merge pull request"])
+        # GitHub refuses that merge from the deck's App.
+        self.assertIn("changes a GitHub Actions workflow, you merge it on GitHub", choices["Merge pull request"])
+
+    def test_the_summary_names_both_ways_to_start_a_task(self) -> None:
+        for way in ("from a GitHub Project board", "or a task you write"):
+            self.assertIn(way, self.project["summary"])
 
     def test_review_is_asked_only_for_what_the_task_has(self) -> None:
         # Skipped tests leave no Tests tab, and a skipped review, also after failed tests, no findings.
